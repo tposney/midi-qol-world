@@ -1,0 +1,7 @@
+/* Midi QOL World: the module's own loot window (scripts/providers/own.mjs) */
+.midi-qol-world-loot { display: flex; flex-direction: column; gap: 0.25rem; }
+.midi-qol-world-loot-row { display: flex; align-items: center; gap: 0.5rem; }
+.midi-qol-world-loot-row img { width: 28px; height: 28px; border: none; flex: none; }
+.midi-qol-world-coins { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin-top: 0.5rem; }
+.midi-qol-world-coin { display: flex; align-items: center; gap: 0.25rem; }
+.midi-qol-world-coin input { width: 4rem; }

@@ -1,0 +1,16 @@
+{
+  "id": "midi-qol-world-tests",
+  "title": "Midi QOL World Test Suite",
+  "description": "Quench tests for Midi QOL World. Development only: enable in the quench test world with \"test scene\" active.",
+  "version": "1.0.0",
+  "authors": [{ "name": "Tim Posney" }],
+  "compatibility": { "minimum": "14", "verified": "14", "maximum": "14" },
+  "esmodules": ["main.mjs"],
+  "relationships": {
+    "systems": [{ "id": "dnd5e", "type": "system", "compatibility": { "minimum": "6.1.0" } }],
+    "requires": [
+      { "id": "midi-qol-world", "type": "module" },
+      { "id": "quench", "type": "module" }
+    ]
+  }
+}

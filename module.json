@@ -1,0 +1,62 @@
+{
+  "id": "midi-qol-world",
+  "title": "Midi QOL World",
+  "description": "World interactions for Midi QOL: loot the fallen, with Item Piles or on its own. Each interaction is held to midi's reach and sight rules and costs its action in combat.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "Tim Posney",
+      "url": "https://github.com/tposney"
+    }
+  ],
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "6.1.0"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "midi-qol",
+        "type": "module",
+        "compatibility": {
+          "minimum": "15.0.0"
+        }
+      },
+      {
+        "id": "socketlib",
+        "type": "module"
+      }
+    ],
+    "recommends": [
+      {
+        "id": "item-piles",
+        "type": "module",
+        "reason": "Loot is shown in Item Piles' window, and Item Piles' own clicks on a pile follow midi's reach rules."
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/module.mjs"
+  ],
+  "styles": [
+    "styles/world.css"
+  ],
+  "socket": true,
+  "license": "LICENSE",
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ]
+}
