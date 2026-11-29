@@ -15,5 +15,13 @@
   "midi-qol-world.Loot.nothing": "Nothing to take.",
   "midi-qol-world.Loot.take": "Take",
   "midi-qol-world.Loot.cancel": "Leave it",
-  "midi-qol-world.Loot.taken": "{name} loots {body}: {list}."
+  "midi-qol-world.Loot.taken": "{name} loots {body}: {list}.",
+  "midi-qol-world.Target.ground": "an item on the ground",
+  "midi-qol-world.Ground.folder": "Midi QOL World: on the ground",
+  "midi-qol-world.Ground.pickUp": "Pick up",
+  "midi-qol-world.Ground.pickUpHint": "Take the item (a container with what is in it)",
+  "midi-qol-world.Ground.pickedUp": "{name} picks up {item}.",
+  "midi-qol-world.Ground.take": "Take from it",
+  "midi-qol-world.Ground.takeHint": "Take what is in the open container",
+  "midi-qol-world.Ground.takeTitle": "Take from: {container}"
 }

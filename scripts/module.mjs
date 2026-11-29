@@ -1,6 +1,7 @@
 import { LOOT_SERVICE, MODULE_ID } from "./constants.mjs";
 import * as logic from "./logic.mjs";
 import { defineLootService, registerLoot } from "./loot.mjs";
+import { CONTAINER_LOCK, drop, groundItem, isGround, onDropCanvasData, registerGround } from "./ground.mjs";
 import { lootOf, take } from "./providers/own.mjs";
 import { isPile, onPreClickPile } from "./providers/itemPiles.mjs";
 import { registerSettings } from "./settings.mjs";
@@ -28,5 +29,6 @@ Hooks.once("setup", () => {
   }
   define(MidiQOL.services);
   registerLoot();
-  game.modules.get(MODULE_ID).api = { logic, loot: { service: () => MidiQOL.services.get(LOOT_SERVICE), lootOf, take }, itemPiles: { isPile, onPreClickPile } };
+  registerGround();
+  game.modules.get(MODULE_ID).api = { logic, loot: { service: () => MidiQOL.services.get(LOOT_SERVICE), lootOf, take }, itemPiles: { isPile, onPreClickPile }, ground: { drop, onDropCanvasData, groundItem, isGround, CONTAINER_LOCK } };
 });
