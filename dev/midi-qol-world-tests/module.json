@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "authors": [{ "name": "Tim Posney" }],
   "compatibility": { "minimum": "14", "verified": "14", "maximum": "14" },
-  "esmodules": ["main.mjs"],
+  "esmodules": ["scripts/main.js"],
   "relationships": {
     "systems": [{ "id": "dnd5e", "type": "system", "compatibility": { "minimum": "6.1.0" } }],
     "requires": [

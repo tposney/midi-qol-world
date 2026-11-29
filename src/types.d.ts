@@ -1,0 +1,81 @@
+/* Type declarations for Midi QOL World: midi's types (the MidiQOL global), the module's settings, hooks, flags and api,
+ * and the dnd5e and Item Piles shapes it reads */
+import "@midi-qol/types";
+
+export type Coins = Record<string, number>;
+/** A choice already made (macros, tests): "all" or item ids, "all" or amounts */
+export interface LootOptions { items?: string[] | "all"; currency?: Coins | "all" }
+export interface TakeChoice { itemIds: string[] | "all"; currency: Coins | "all" }
+export interface Taken { items: string[]; currency: Coins }
+export interface LootProvider {
+  loot(subject: TokenDocument.Implementation, target: TokenDocument.Implementation, options?: LootOptions): Promise<boolean> | boolean;
+}
+
+/** dnd5e's physical item data (the parts read here) */
+export interface PhysicalSystem {
+  quantity?: number;
+  container?: string | null;
+  currency?: Coins;
+  contents?: (Iterable<Item.Implementation> | Promise<Iterable<Item.Implementation> | undefined>) & { size?: number };
+}
+/** An item's creation data from dnd5e's Item5e.createWithContents */
+export interface ItemCreateData { _id?: string; folder?: string | null; system?: { container?: string | null } }
+export interface ItemClass5e {
+  createWithContents(items: Item.Implementation[], options?: { transformAll?: (item: Item.Implementation) => object }): Promise<ItemCreateData[] | undefined>;
+}
+
+export interface ItemPilesAPI {
+  isValidItemPile(token: unknown): boolean;
+  turnTokensIntoItemPiles(tokens: TokenDocument.Implementation[], options?: object): Promise<unknown>;
+  renderItemPileInterface(pile: TokenDocument.Implementation, options?: object): Promise<unknown>;
+}
+
+type Locks = typeof import("./interactions/locks.js");
+type Targets = typeof import("./interactions/worldTarget.js");
+type Controls = typeof import("./interactions/controls.js");
+type WorldTarget = import("./interactions/worldTarget.js").WorldTarget;
+
+export interface WorldApi {
+  logic: typeof import("./logic.js");
+  loot: { service: () => LootProvider | undefined; lootOf: typeof import("./providers/own.js").lootOf; take: typeof import("./providers/own.js").take };
+  itemPiles: { isPile: typeof import("./providers/itemPiles.js").isPile; onPreClickPile: typeof import("./providers/itemPiles.js").onPreClickPile };
+  ground: {
+    drop: typeof import("./ground.js").drop; onDropCanvasData: typeof import("./ground.js").onDropCanvasData;
+    groundItem: typeof import("./ground.js").groundItem; isGround: typeof import("./ground.js").isGround; CONTAINER_LOCK: string;
+  };
+  locks: Locks["locksApi"];
+  objects: typeof import("./interactions/objects.js").objectsApi;
+  targets: { world: Targets["worldTargetApi"] };
+  use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;
+  controls: { draw: Controls["drawObjectControls"]; list: Controls["objectControls"] };
+  record: { RECORD: string; partPath: typeof import("./interactions/record.js").partPath };
+}
+
+declare module "fvtt-types/configuration" {
+  interface AssumeHookRan {
+    ready: never;
+  }
+  namespace Hooks {
+    interface HookConfig {
+      "socketlib.ready": () => void;
+      "item-piles-preClickItemPile": (pile: TokenDocument.Implementation, interactingActor: Actor.Implementation | null | undefined) => boolean | void;
+      "midi-qol-world.objectBroken": (doc: WorldTarget, profile: import("./interactions/objects.js").ObjectProfile) => void;
+      "midi-qol-world.worldTargetChanged": (user: User.Implementation, target: WorldTarget | undefined) => void;
+      "midi-qol-world.searchFound": (doc: foundry.abstract.Document.Any, finder: TokenDocument.Implementation, total: number) => void;
+    }
+  }
+  interface SettingConfig {
+    "midi-qol-world.loot": boolean;
+    "midi-qol-world.lootProvider": string;
+    "midi-qol-world.doors": boolean;
+    "midi-qol-world.attackObjects": boolean;
+    "midi-qol-world.oneAttempt": boolean;
+    "midi-qol-world.jamLocks": boolean;
+  }
+  interface ModuleConfig {
+    "midi-qol-world": { api: WorldApi };
+  }
+  interface FlagConfig {
+    Folder: { "midi-qol-world"?: { groundFolder?: boolean } };
+  }
+}

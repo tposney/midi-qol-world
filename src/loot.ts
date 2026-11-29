@@ -1,7 +1,8 @@
-import { LOOT_INTERACTION, LOOT_SERVICE, MODULE_ID, PILE_KIND, PROVIDERS, setting, t } from "./constants.mjs";
-import { isDefeated } from "./logic.mjs";
-import { bodyState, ownProvider, registerOwnProvider } from "./providers/own.mjs";
-import { isPile, itemPilesActive, itemPilesProvider, registerItemPilesHooks } from "./providers/itemPiles.mjs";
+import { LOOT_INTERACTION, LOOT_SERVICE, MODULE_ID, PILE_KIND, PROVIDERS, setting, t } from "./constants.js";
+import { isDefeated } from "./logic.js";
+import { bodyState, ownProvider, registerOwnProvider } from "./providers/own.js";
+import { isPile, itemPilesActive, itemPilesProvider, registerItemPilesHooks } from "./providers/itemPiles.js";
+import type { LootOptions, LootProvider } from "./types.js";
 
 /*
  * Loot (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, stage 2): a creature loots a defeated
@@ -12,8 +13,8 @@ import { isPile, itemPilesActive, itemPilesProvider, registerItemPilesHooks } fr
  */
 
 /** The loot service: a provider loots the target for the subject (true: done; false: not) */
-export function defineLootService(services) {
-  const service = services.define(LOOT_SERVICE, {
+export function defineLootService(services: typeof MidiQOL.services) {
+  const service = services.define<LootProvider>(LOOT_SERVICE, {
     kind: "single", description: "Looting a defeated creature or a pile: what opens and what moves",
     selector: () => { const chosen = setting("lootProvider"); return chosen === "auto" ? undefined : chosen; }
   });
@@ -30,12 +31,12 @@ export function registerLoot() {
   midi.interactions.register(LOOT_INTERACTION, {
     label: `${MODULE_ID}.Loot.name`, hint: `${MODULE_ID}.Loot.hint`, icon: "fa-solid fa-sack",
     targets: ["creature", PILE_KIND], range: 5, sight: true, cost: { action: 1 },
-    relevant: ({ target, targetKind }) => setting("loot") && (targetKind === PILE_KIND || (!!target?.actor && isDefeated(bodyState(target.actor)))),
+    relevant: ({ target, targetKind }) => setting("loot") && (targetKind === PILE_KIND || (target instanceof TokenDocument && !!target.actor && isDefeated(bodyState(target.actor)))),
     available: ({ subject }) => subject.actor ? undefined : t("Loot.noActor"),
     run: async ({ subject, target, options }) => {
-      const provider = midi.services.get(LOOT_SERVICE);
+      const provider = midi.services.get<LootProvider>(LOOT_SERVICE);
       if (!provider) return false;
-      return (await provider.loot(subject, target, options)) === false ? false : undefined;
+      return (await provider.loot(subject, target as TokenDocument.Implementation, options as LootOptions)) === false ? false : undefined;
     }
   });
   registerOwnProvider();

@@ -1,4 +1,4 @@
-import { MODULE_ID, PROVIDERS } from "./constants.mjs";
+import { MODULE_ID, PROVIDERS } from "./constants.js";
 
 export function registerSettings() {
   game.settings.register(MODULE_ID, "loot", {
@@ -14,4 +14,10 @@ export function registerSettings() {
       [PROVIDERS.own]: `${MODULE_ID}.Settings.lootProvider.own`
     }
   });
+  for (const [key, initial] of [["doors", true], ["attackObjects", true], ["oneAttempt", false], ["jamLocks", false]] as const) {
+    game.settings.register(MODULE_ID, key, {
+      name: `${MODULE_ID}.Settings.${key}.name`, hint: `${MODULE_ID}.Settings.${key}.hint`,
+      scope: "world", config: true, type: Boolean, default: initial
+    });
+  }
 }

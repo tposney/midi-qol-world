@@ -1,0 +1,374 @@
+/**
+ * 3 - Door, Lock and Trap Tests (from midi-qol-tests batch 169)
+ *
+ * With the Doors, locks and traps setting: a door's lock DC (thieves' tools), force DC (Athletics), key and trap
+ * (find DC, disarm DC, its save and damage) on its wall; the door interactions offered for a door within reach; an armed
+ * trap goes off when the door opens (any way) or a disarm fails by 5 or more; the free object interaction then the
+ * action (midi's objectInteractions setting tracks it). A test door is made on actor1's west edge. Rolls fast-forwarded through the GM's fast-forward setting; dice:
+ * randomUniform 0.001 rolls a 20, 0.999 a 1.
+ */
+import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting } from '../helpers.js';
+
+export function registerDoorTests(quench: any) {
+  quench.registerBatch(
+    "quench.midi-qol-world.doors",
+    (context: any) => {
+      const { describe, it, before, after, afterEach } = context;
+      const assert: any = context.assert;
+      const MQ = () => (globalThis as any).MidiQOL;
+      const cleanup: (() => Promise<unknown> | unknown)[] = [];
+      const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+      const STATES = () => CONST.WALL_DOOR_STATES;
+      let me: any, saved: any;
+      const run = (id: string, door: any, options: any = {}) => MQ().interactions.run(`midi-qol-world.door.${id}`, me, door, options);
+      const offered = (door: any) => MQ().interactions.available(me, door).map((o: any) => o.id.replace("midi-qol-world.door.", ""));
+      const dice = (value: number) => {
+        const random = CONFIG.Dice.randomUniform;
+        CONFIG.Dice.randomUniform = () => value;
+        cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+      };
+
+      // A door's lock data (its trap inside, as locks.data gives it) as the record's lock and trap parts
+      const record = ({ trap, ...lock }: any) => ({ lock, ...(trap ? { trap } : {}) });
+      async function makeDoor(door: any = {}, ds: number = STATES().CLOSED) {
+        const g = canvas!.grid!.size;
+        const x = me._source.x, y = me._source.y;
+        const [wall] = await canvas!.scene!.createEmbeddedDocuments("Wall", [{ c: [x, y, x, y + g], door: CONST.WALL_DOOR_TYPES.DOOR, ds, flags: { "midi-qol-world": { interactable: record(door) } } }] as any);
+        cleanup.push(() => (wall as any).delete());
+        return wall as any;
+      }
+      async function giveItem(data: any) {
+        const [item] = await me.actor.createEmbeddedDocuments("Item", [data]);
+        cleanup.push(() => item.delete());
+        return item;
+      }
+      /** A world feature with a damage activity: the trap's effect */
+      async function trapItem(formula: string, type: string) {
+        const [item] = await Item.createDocuments([{ name: `W3 trap ${formula} ${type}`, type: "feat",
+          system: { activities: { t169trapdamage00: { _id: "t169trapdamage00", type: "damage", activation: { type: "special" },
+            damage: { parts: [{ custom: { enabled: true, formula }, types: [type] }] } } } } }] as any);
+        cleanup.push(() => (item as any).delete());
+        return item as any;
+      }
+      const thievesTools = () => giveItem({ name: "W3 Thieves' Tools", type: "tool", system: { type: { value: "", baseItem: "thief" }, ability: "dex", proficient: 1 } });
+
+      describe("3. Door, Lock and Trap Tests", function (this: any) {
+        before(function (this: any) {
+          me = getToken(actor1Name)!.document;
+          const cs = MQ().configSettings();
+          saved = { objectInteractions: cs.objectInteractions, gmAutoFastForward: [...(cs.gmAutoFastForward ?? [])], autoApplyDamage: cs.autoApplyDamage };
+          cs.objectInteractions = true;
+          cs.autoApplyDamage = "yes";
+          cs.gmAutoFastForward = [...new Set([...saved.gmAutoFastForward, "check", "save", "skill", "tool"])];
+        });
+        let restoreSettings: (() => Promise<unknown>)[] = [];
+        before(async function (this: any) { restoreSettings = [await withSetting("doors", true), await withSetting("oneAttempt", false), await withSetting("jamLocks", false)]; });
+        after(async function (this: any) { for (const restore of restoreSettings.reverse()) await restore(); });
+        let hadTrapActor = false;
+        before(function (this: any) { hadTrapActor = !!game.actors!.find((a: any) => a.flags?.["midi-qol-world"]?.trapActor); });
+        after(async function (this: any) {
+          Object.assign(MQ().configSettings(), saved);
+          if (!hadTrapActor) await game.actors!.find((a: any) => a.flags?.["midi-qol-world"]?.trapActor)?.delete();
+        });
+        afterEach(async function (this: any) {
+          for (const undo of cleanup.splice(0).reverse()) { try { await undo(); } catch { /* gone */ } }
+          await settle(300);
+        });
+
+        it("3.1 a closed door within reach: Open, then Close; the setting off: no door interactions", async function (this: any) {
+          await testMessage("3.1", "open and close");
+          this.timeout(20000);
+          const door = await makeDoor();
+          assert.include(offered(door), "open");
+          assert.isTrue((await run("open", door)).done);
+          assert.equal(door.ds, STATES().OPEN, "open");
+          assert.include(offered(door), "close");
+          await run("close", door);
+          assert.equal(door.ds, STATES().CLOSED, "closed");
+          cleanup.push(await withSetting("doors", false));
+          assert.deepEqual(offered(door), [], "off: none");
+        });
+
+        it("3.2 a locked door: Pick the lock needs thieves' tools; a high roll against the lock DC unlocks it, a low one doesn't", async function (this: any) {
+          await testMessage("3.2", "pick");
+          this.timeout(30000);
+          const door = await makeDoor({ lockDC: 12 }, STATES().LOCKED);
+          const pick = () => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.pick");
+          assert.match(pick()?.reason ?? "", /thieves/i, "no tools");
+          await thievesTools();
+          dice(0.999);
+          await run("pick", door);
+          assert.equal(door.ds, STATES().LOCKED, "a 1: still locked");
+          CONFIG.Dice.randomUniform = () => 0.001;
+          await run("pick", door);
+          assert.equal(door.ds, STATES().CLOSED, "a 20: unlocked");
+        });
+
+        it("3.3 the key unlocks and locks it; without it, refused", async function (this: any) {
+          await testMessage("3.3", "key");
+          this.timeout(20000);
+          const door = await makeDoor({ key: "W3 brass key" }, STATES().LOCKED);
+          assert.match(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock")?.reason ?? "", /key/i);
+          await giveItem({ name: "W3 Brass Key", type: "loot" });
+          await run("unlock", door);
+          assert.equal(door.ds, STATES().CLOSED, "unlocked");
+          await run("lock", door);
+          assert.equal(door.ds, STATES().LOCKED, "locked");
+        });
+
+        it("3.4 forcing it (Athletics against the force DC) opens it and breaks the lock", async function (this: any) {
+          await testMessage("3.4", "force");
+          this.timeout(20000);
+          const door = await makeDoor({ forceDC: 10 }, STATES().LOCKED);
+          dice(0.001);
+          await run("force", door);
+          assert.equal(door.ds, STATES().OPEN, "forced open");
+          assert.isTrue(door.flags["midi-qol-world"].interactable.lock.broken, "the lock broken");
+        });
+
+        it("3.5 a trap: found (Perception or Investigation against its find DC) for the finder's side; a disarm failed by 5 sets it off (its item's activity)", async function (this: any) {
+          await testMessage("3.5", "find and disarm");
+          this.timeout(30000);
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          const door = await makeDoor({ trap: { findDC: 10, disarmDC: 15, item: (await trapItem("7", "fire")).uuid } });
+          assert.include(offered(door), "findTrap");
+          assert.notInclude(offered(door), "disarm", "not found yet");
+          dice(0.001);
+          await run("findTrap", door);
+          assert.include(door.flags["midi-qol-world"].interactable.trap.found, me.disposition, "found by its side");
+          assert.include(offered(door), "disarm");
+          await thievesTools();
+          CONFIG.Dice.randomUniform = () => 0.999;
+          await run("disarm", door);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value < hp, 6000), "the trap went off");
+          assert.isTrue(door.flags["midi-qol-world"].interactable.trap.disarmed, "spent (doesn't reset)");
+        });
+
+        it("3.6 opening an armed trapped door sets it off on the creature opening it", async function (this: any) {
+          await testMessage("3.6", "trap on opening");
+          this.timeout(30000);
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          const door = await makeDoor({ trap: { item: (await trapItem("4", "piercing")).uuid } });
+          await run("open", door);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === hp - 4, 6000), "4 piercing");
+        });
+
+        it("3.7 in combat the first door interaction is the free object interaction, the second costs the action, the third is refused", async function (this: any) {
+          await testMessage("3.7", "object interaction");
+          this.timeout(30000);
+          const [combat] = await Combat.createDocuments([{ scene: canvas!.scene!.id, active: true }] as any);
+          cleanup.push(() => (combat as any).delete());
+          await (combat as any).createEmbeddedDocuments("Combatant", [{ tokenId: me.id, sceneId: canvas!.scene!.id, actorId: me.actorId }]);
+          await (combat as any).startCombat();
+          await settle();
+          const door = await makeDoor();
+          await run("open", door);
+          let turn = MQ().economy.budget(me.actor, "action");
+          assert.isTrue(!!turn.counters.objectInteraction, "the free object interaction used");
+          assert.isFalse(turn.exhausted, "the action not");
+          await run("close", door);
+          assert.isTrue(MQ().economy.budget(me.actor, "action").exhausted, "the second: the action");
+          const third = await run("open", door);
+          assert.isFalse(third.done);
+          assert.match(third.reason ?? "", /object interaction/i);
+        });
+
+        it("3.8 the wall's config shows the door's lock and trap fields", async function (this: any) {
+          await testMessage("3.8", "wall config");
+          this.timeout(20000);
+          const door = await makeDoor({ lockDC: 13 });
+          await door.sheet.render({ force: true });
+          cleanup.push(() => door.sheet.close());
+          await settle(600);
+          const fieldset = door.sheet.element.querySelector("[data-midi-lock='midi-qol-world.door']");
+          assert.ok(fieldset, "the fieldset");
+          assert.equal(fieldset.querySelector("[name='flags.midi-qol-world.interactable.lock.lockDC']")?.value, "13");
+        });
+
+        it("3.9 one Midi QOL Interactions section: toggles and parts Hidden, Access, Lock, Trap, Breakable in that order, only the used ones on; spiked and the trap's notes saved; a part turned off is cleared", async function (this: any) {
+          await testMessage("3.9", "one config section");
+          this.timeout(20000);
+          const door = await makeDoor({ lockDC: 13 });
+          await door.sheet.render({ force: true });
+          cleanup.push(() => door.sheet.close());
+          await settle(600);
+          const sections = door.sheet.element.querySelectorAll("fieldset[data-midi-interactions]");
+          assert.equal(sections.length, 1, "one section");
+          const parts = Array.from(sections[0].querySelectorAll(":scope > fieldset")) as HTMLElement[];
+          const which = parts.map(p => p.matches("[data-midi-search]") ? "search" : p.matches("[data-midi-access]") ? "access" : p.matches("[data-midi-lock]") ? "lock" : p.matches("[data-midi-trap]") ? "trap" : p.matches("[data-midi-object]") ? "object" : "?");
+          assert.deepEqual(which, ["search", "access", "lock", "trap", "object"]);
+          assert.deepEqual(parts.map(p => !p.hidden), [false, false, true, false, false], "only the lock shown");
+          const toggle = (order: number) => sections[0].querySelector(`[data-midi-part-toggle='${order}']`) as HTMLInputElement;
+          assert.isTrue(toggle(20).checked, "the Lock toggle on");
+          const lock = sections[0].querySelector("[data-midi-lock='midi-qol-world.door']");
+          (lock.querySelector("[name='flags.midi-qol-world.interactable.lock.spiked']") as HTMLInputElement).checked = true;
+          toggle(25).checked = true;
+          toggle(25).dispatchEvent(new Event("change"));
+          const trap = sections[0].querySelector("[data-midi-trap='midi-qol-world.door']") as HTMLElement;
+          assert.isFalse(trap.hidden, "the trap shown");
+          (trap.querySelector("[name='flags.midi-qol-world.interactable.trap.notes']") as HTMLTextAreaElement).value = "W3 gas trap";
+          await door.sheet.submit();
+          await settle(400);
+          assert.isTrue(door.flags["midi-qol-world"].interactable.lock.spiked, "spiked saved");
+          assert.equal(door.flags["midi-qol-world"].interactable.trap.notes, "W3 gas trap", "notes saved");
+          await door.sheet.render({ force: true });
+          await settle(400);
+          const off = door.sheet.element.querySelector("[data-midi-part-toggle='20']") as HTMLInputElement;
+          off.checked = false;
+          off.dispatchEvent(new Event("change"));
+          await door.sheet.submit();
+          await settle(400);
+          const data = door.flags["midi-qol-world"].interactable.lock ?? {};
+          assert.notOk(data.lockDC ?? data.spiked ?? data.key, `the lock cleared (${JSON.stringify(data)})`);
+          assert.equal(door.flags["midi-qol-world"].interactable.trap.notes, "W3 gas trap", "the trap kept");
+        });
+
+        it("3.10 a spiked door: Open refused, Force (Athletics) opens it and pulls the spikes, the lock intact; a found trap whispers its notes to the GM", async function (this: any) {
+          await testMessage("3.10", "spiked; trap notes");
+          this.timeout(30000);
+          const door = await makeDoor({ forceDC: 10, spiked: true, trap: { findDC: 10, notes: "W3 needle: DC 12 Con" } });
+          const open = MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.open");
+          assert.match(open?.reason ?? "", /spiked/i, "Open refused");
+          assert.isFalse((await run("open", door)).done);
+          dice(0.001);
+          const since = Date.now();
+          await run("findTrap", door);
+          assert.ok(await waitFor(() => game.messages!.contents.some((m: any) => m.timestamp >= since && m.whisper?.length && m.content.includes("W3 needle")), 4000), "the notes whispered");
+          await run("force", door);
+          assert.equal(door.ds, STATES().OPEN, "forced open");
+          assert.isFalse(door.flags["midi-qol-world"].interactable.lock.spiked, "the spikes pulled");
+          assert.notOk(door.flags["midi-qol-world"].interactable.lock.broken, "not locked: the lock intact");
+          // Opening it set its trap off: wait for that, or the door is deleted under the trap's own update (an error toast)
+          assert.ok(await waitFor(() => door.flags["midi-qol-world"].interactable.trap.disarmed === true, 4000), "the trap went off as it opened, and is spent");
+        });
+
+        it("3.11 Search for traps is offered on any door, trapped or not; no trap and a missed trap read the same; no DC on the roll", async function (this: any) {
+          await testMessage("3.11", "find trap always offered");
+          this.timeout(30000);
+          const plain = await makeDoor();
+          assert.include(offered(plain), "findTrap", "a door without a trap");
+          const noTrap = async (door: any, what: string) => {
+            const since = Date.now();
+            await MQ().economy.reset(me.actor, "action");
+            assert.isTrue((await run("findTrap", door)).done, `${what}: the search ran`);
+            assert.ok(await waitFor(() => game.messages!.contents.some((m: any) => m.timestamp >= since && /finds no trap/i.test(m.content)), 4000), `${what}: finds no trap`);
+            const rolls = game.messages!.contents.filter((m: any) => m.timestamp >= since && m.rolls?.length);
+            assert.notOk(rolls.some((m: any) => m.rolls.some((r: any) => r.options?.target !== undefined)), `${what}: the roll carries no DC`);
+          };
+          await noTrap(plain, "no trap");
+          dice(0.001);
+          const trapped = await makeDoor({ trap: { findDC: 30 } });
+          await noTrap(trapped, "a trap missed");
+          assert.notOk(trapped.flags["midi-qol-world"].interactable.trap.found?.length, "not found");
+          assert.include(offered(trapped), "findTrap", "still offered");
+        });
+
+        it("3.12 one attempt (the oneAttempt setting): a tried action is refused for that character, recorded on the door; the GM's reset and the rule off allow it again", async function (this: any) {
+          await testMessage("3.12", "one attempt per character");
+          this.timeout(30000);
+          cleanup.push(await withSetting("oneAttempt", false));
+          const door = await makeDoor({ forceDC: 30 }, STATES().LOCKED);
+          const force = () => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.force");
+          dice(0.001);
+          await MQ().economy.reset(me.actor, "action");
+          assert.isTrue((await run("force", door)).done, "the attempt was made");
+          assert.equal(door.ds, STATES().LOCKED, "and failed");
+          assert.deepEqual(door.flags["midi-qol-world"].interactable.lock.tried.force, [me.actor.uuid], "recorded on the door, rule on or off");
+          await MQ().economy.reset(me.actor, "action");
+          assert.notOk(force()?.reason, "rule off: it may be tried again");
+          await game.settings.set(MOD as any, "oneAttempt" as any, true as any);
+          assert.match(force()?.reason ?? "", /tried/i, "rule on: refused");
+          assert.isFalse((await run("force", door)).done);
+          assert.notOk(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.findTrap")?.reason, "another action is still open");
+          await api().locks.clearTried("midi-qol-world.door", door);
+          assert.notOk(force()?.reason, "reset: allowed again");
+        });
+
+        // Jam locks: a pick with thieves' tools against a DC set from the total the fixed die gives
+        const pickOffer = (door: any) => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.pick");
+        const lockOf = (door: any) => door.flags["midi-qol-world"].interactable.lock;
+        /** A pick that fails by `over`: a first pick (DC 99) tells the total the die gives, then the DC is set from it */
+        async function failPickBy(over: number, door: any) {
+          dice(0.5);
+          const since = Date.now();
+          await MQ().economy.reset(me.actor, "action");
+          assert.isTrue((await run("pick", door)).done, "the measuring pick was rolled");
+          const rolled = () => game.messages!.contents.filter((m: any) => m.timestamp >= since && m.rolls?.length);
+          assert.ok(await waitFor(() => rolled().length > 0, 4000), "its roll");
+          const total = (rolled().at(-1) as any).rolls[0].total;
+          // The measuring pick missed by far more than 5: its jam (the setting on) is cleared before the real one
+          await door.update({ "flags.midi-qol-world.interactable.lock": { lockDC: total + over, jammed: false } });
+          await MQ().economy.reset(me.actor, "action");
+          assert.isTrue((await run("pick", door)).done, "the pick was rolled");
+          assert.equal(door.ds, STATES().LOCKED, "and failed");
+        }
+
+        it("3.13 jam locks on: a pick failing by 5 or more jams the lock; Pick is listed but refused, the key and forcing still work; locking doesn't clear it, forcing does", async function (this: any) {
+          await testMessage("3.13", "jam locks: jammed");
+          this.timeout(40000);
+          cleanup.push(await withSetting("jamLocks", true));
+          await thievesTools();
+          await giveItem({ name: "W3 Brass Key", type: "loot" });
+          const door = await makeDoor({ lockDC: 99, forceDC: 5, key: "W3 brass key" }, STATES().LOCKED);
+          await failPickBy(5, door);
+          assert.isTrue(lockOf(door).jammed, "failed by 5: jammed");
+          assert.match(pickOffer(door)?.reason ?? "", /The lock is jammed/, "Pick listed, refused with the reason");
+          await MQ().economy.reset(me.actor, "action");
+          assert.isFalse((await run("pick", door)).done, "Pick refused");
+          assert.includeMembers(offered(door), ["unlock", "force"], "Unlock and Force still offered");
+          assert.notOk(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock")?.reason, "Unlock not refused");
+          assert.notOk(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.force")?.reason, "Force not refused");
+          assert.isTrue((await run("unlock", door)).done, "unlocked with the key");
+          assert.equal(door.ds, STATES().CLOSED, "unlocked");
+          assert.isTrue(lockOf(door).jammed, "still jammed");
+          await MQ().economy.reset(me.actor, "action");
+          await run("lock", door);
+          assert.equal(door.ds, STATES().LOCKED, "locked again");
+          assert.isTrue(lockOf(door).jammed, "locking it doesn't clear it");
+          CONFIG.Dice.randomUniform = () => 0.001;
+          await MQ().economy.reset(me.actor, "action");
+          assert.isTrue((await run("force", door)).done, "forced");
+          assert.equal(door.ds, STATES().OPEN, "forced open");
+          assert.isFalse(lockOf(door).jammed, "forcing it clears the jam");
+        });
+
+        it("3.14 jam locks on: a pick failing by less than 5 doesn't jam; the config shows a jammed lock with Repair, which clears it", async function (this: any) {
+          await testMessage("3.14", "jam locks: a near miss; repair");
+          this.timeout(40000);
+          cleanup.push(await withSetting("jamLocks", true));
+          await thievesTools();
+          const door = await makeDoor({ lockDC: 99 }, STATES().LOCKED);
+          await failPickBy(4, door);
+          assert.notOk(lockOf(door).jammed, "failed by 4: not jammed");
+          assert.notOk(pickOffer(door)?.reason, "Pick still allowed");
+          await failPickBy(5, door);
+          assert.isTrue(lockOf(door).jammed, "failed by 5: jammed");
+          await door.sheet.render({ force: true });
+          cleanup.push(() => door.sheet.close());
+          await settle(600);
+          const lines = Array.from(door.sheet.element.querySelectorAll("[data-midi-lock='midi-qol-world.door'] .midi-qol-status")) as HTMLElement[];
+          const status = lines.find(line => line.textContent?.includes("The lock is jammed."));
+          assert.ok(status, "the jammed status line");
+          const repair = status!.querySelector("button") as HTMLButtonElement;
+          assert.equal(repair.textContent, "Repair");
+          repair.click();
+          assert.ok(await waitFor(() => lockOf(door).jammed === false, 4000), "Repair clears it");
+          assert.notOk(pickOffer(door)?.reason, "Pick allowed again");
+        });
+
+        it("3.15 jam locks off: a pick failing by 5 or more never jams", async function (this: any) {
+          await testMessage("3.15", "jam locks off");
+          this.timeout(30000);
+          await thievesTools();
+          const door = await makeDoor({ lockDC: 99 }, STATES().LOCKED);
+          await failPickBy(10, door);
+          assert.notOk(lockOf(door).jammed, "not jammed");
+          assert.notOk(pickOffer(door)?.reason, "Pick still allowed");
+        });
+      });
+    },
+    { displayName: "Midi QOL World 3. Door, Lock and Trap Tests" }
+  );
+}

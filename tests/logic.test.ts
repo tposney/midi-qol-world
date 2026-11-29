@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currencyToTake, currencyUpdates, isDefeated, lootableItems } from "../scripts/logic.mjs";
+import { currencyToTake, currencyUpdates, isDefeated, lootableItems } from "../src/logic.ts";
 
 test("lootable: physical items at the top level, not natural weapons or armour", () => {
   const items = [

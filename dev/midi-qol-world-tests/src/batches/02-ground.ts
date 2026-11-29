@@ -1,63 +1,65 @@
-import { MOD, api, doc, openApp, testMessage, until, wait } from '../helpers.mjs';
+import { MOD, api, doc, globals, openApp, testMessage, until, wait } from '../helpers.js';
 
 const PREFIX = 'World 2 ';
 const PICK_UP = 'midi-qol-world.pickUp';
 const TAKE = 'midi-qol-world.take';
 const LOCK = 'midi-qol-world.container';
 
-export function registerGroundTests(quench) {
-    quench.registerBatch('quench.midi-qol-world.ground', (context) => {
+export function registerGroundTests(quench: any) {
+    quench.registerBatch('quench.midi-qol-world.ground', (context: any) => {
+        const { game, canvas, ui, CONFIG, Item, MidiQOL, foundry, fromUuidSync } = globals();
         const { describe, it, before, after, afterEach, assert } = context;
-        const cleanup = [];
-        let me, savedCurrency, savedDragDrop;
+        const cleanup: (() => any)[] = [];
+        let me: any, savedCurrency: any, savedDragDrop: any;
         const grid = () => canvas.grid.size;
         const ground = () => api().ground;
-        const offered = (target) => MidiQOL.interactions.available(me, target);
-        const offer = (target, id) => offered(target).find(o => o.id === id);
-        const mine = (name) => me.actor.items.find(i => i.name === `${PREFIX}${name}`);
-        const worldItem = (name) => game.items.find(i => i.name === `${PREFIX}${name}`);
-        const tileOf = (uuid) => fromUuidSync(uuid);
+        const offered = (target: any) => MidiQOL.interactions.available(me, target);
+        const offer = (target: any, id: any) => offered(target).find((o: any) => o.id === id);
+        const mine = (name: any) => me.actor.items.find((i: any) => i.name === `${PREFIX}${name}`);
+        const worldItem = (name: any) => game.items.find((i: any) => i.name === `${PREFIX}${name}`);
+        const tileOf = (uuid: any) => fromUuidSync(uuid);
 
         /** Drops `item` one square east of actor1 (as the GM), the module's way (no Item Piles) */
-        async function dropBeside(item, squares = 1) {
+        async function dropBeside(item: any, squares = 1) {
             const uuid = await ground().drop({ itemUuid: item.uuid, sceneId: canvas.scene.id, x: me.x + (squares + 0.5) * grid(), y: me.y + 0.5 * grid() });
             assert.ok(uuid, 'dropped');
             const tile = tileOf(uuid);
-            cleanup.push(() => tile?.delete());
+            // Deleting the tile deletes its item (the module's hook): wait for that before the items' own cleanup
+            cleanup.push(async () => { await tile?.delete(); await wait(300); });
             await wait(200);
             return tile;
         }
         /** A world container with a gem and a rope inside and coins */
         async function chest(lock = {}) {
             const [box] = await Item.createDocuments([{ name: `${PREFIX}Chest`, type: 'container', system: { currency: { gp: 30 } },
-                flags: { 'midi-qol': { interactable: { lock } } } }]);
+                flags: { 'midi-qol-world': { interactable: { lock } } } }]);
             await Item.createDocuments([
                 { name: `${PREFIX}Gem`, type: 'loot', system: { container: box.id } },
                 { name: `${PREFIX}Rope`, type: 'equipment', system: { container: box.id } }]);
-            cleanup.push(async () => { const left = game.items.filter(i => i.name.startsWith(PREFIX)).map(i => i.id); if (left.length) await Item.deleteDocuments(left); });
+            cleanup.push(async () => { const left = game.items.filter((i: any) => i.name.startsWith(PREFIX)).map((i: any) => i.id); if (left.length) await Item.deleteDocuments(left); });
             return box;
         }
 
-        describe('2. Items on the Ground Tests', function () {
-            before(async function () {
+        describe('2. Items on the Ground Tests', function (this: any) {
+            before(async function (this: any) {
                 me = doc('actor1');
                 savedCurrency = foundry.utils.deepClone(me.actor.system.currency);
                 savedDragDrop = game.settings.get('midi-qol', 'DragDropTarget');
             });
-            after(async function () {
+            after(async function (this: any) {
                 await game.settings.set('midi-qol', 'DragDropTarget', savedDragDrop);
-                const folder = game.folders.find(f => f.getFlag(MOD, 'groundFolder'));
+                const folder = game.folders.find((f: any) => f.getFlag(MOD, 'groundFolder'));
                 if (folder && !folder.contents.length) await folder.delete();
             });
-            afterEach(async function () {
+            afterEach(async function (this: any) {
                 for (const undo of cleanup.splice(0).reverse()) { try { await undo(); } catch { /* gone */ } }
-                const taken = me.actor.items.filter(i => i.name.startsWith(PREFIX)).map(i => i.id);
+                const taken = me.actor.items.filter((i: any) => i.name.startsWith(PREFIX)).map((i: any) => i.id);
                 if (taken.length) await me.actor.deleteEmbeddedDocuments('Item', taken);
                 await me.actor.update({ 'system.currency': savedCurrency });
                 await wait(200);
             });
 
-            it('2.1 a sidebar item dropped on the map: a copy in the world\'s Items (its folder) and a tile on its square pointing at it', async function () {
+            it('2.1 a sidebar item dropped on the map: a copy in the world\'s Items (its folder) and a tile on its square pointing at it', async function (this: any) {
                 await testMessage('2.1', 'drop a world item');
                 this.timeout(20000);
                 const [sword] = await Item.createDocuments([{ name: `${PREFIX}Sword`, type: 'weapon', system: { type: { value: 'martialM', baseItem: 'longsword' } } }]);
@@ -73,7 +75,7 @@ export function registerGroundTests(quench) {
                 assert.equal(MidiQOL.interactions.targetKind(me, tile), 'midi-qol-world.ground');
             });
 
-            it('2.2 dropped off a character: moved, not copied; picking it up (the object interaction) puts it back and removes the tile and world item', async function () {
+            it('2.2 dropped off a character: moved, not copied; picking it up (the object interaction) puts it back and removes the tile and world item', async function (this: any) {
                 await testMessage('2.2', 'drop from an actor, pick up');
                 this.timeout(20000);
                 const [dagger] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Dagger`, type: 'weapon', system: { type: { value: 'simpleM', baseItem: 'dagger' }, equipped: true } }]);
@@ -88,13 +90,13 @@ export function registerGroundTests(quench) {
                 assert.ok(await until(() => !canvas.scene.tiles.get(tile.id) && !worldItem('Dagger')), 'the tile and world item gone');
             });
 
-            it('2.3 a locked chest: its lock is on the item; picked (thieves\' tools), opened, and its contents and coins taken; Take only once open', async function () {
+            it('2.3 a locked chest: its lock is on the item; picked (thieves\' tools), opened, and its contents and coins taken; Take only once open', async function (this: any) {
                 await testMessage('2.3', 'a locked chest');
                 this.timeout(40000);
                 const box = await chest({ lockDC: 5, state: 'locked' });
                 const tile = await dropBeside(box);
                 const placed = ground().groundItem(tile);
-                assert.equal(MidiQOL.interactions.locks.state(LOCK, tile), 'locked', 'locked: the item brought its lock');
+                assert.equal(api().locks.state(LOCK, tile), 'locked', 'locked: the item brought its lock');
                 assert.notOk(offer(tile, TAKE), 'not open: no Take');
                 assert.ok(offer(tile, `${LOCK}.pick`), 'Pick the lock offered');
                 const [tools] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Thieves' Tools`, type: 'tool', system: { type: { value: '', baseItem: 'thief' }, ability: 'dex', proficient: 1 } }]);
@@ -105,7 +107,7 @@ export function registerGroundTests(quench) {
                 MidiQOL.configSettings().gmAutoFastForward = [...new Set([...fastForward, 'tool', 'skill', 'check'])];
                 cleanup.push(() => { MidiQOL.configSettings().gmAutoFastForward = fastForward; });
                 assert.isTrue((await MidiQOL.interactions.run(`${LOCK}.pick`, me, tile)).done, 'picked');
-                assert.ok(await until(() => MidiQOL.interactions.locks.state(LOCK, tile) === 'closed'), 'unlocked');
+                assert.ok(await until(() => api().locks.state(LOCK, tile) === 'closed'), 'unlocked');
                 assert.isTrue((await MidiQOL.interactions.run(`${LOCK}.open`, me, tile)).done, 'opened');
                 assert.ok(await until(() => offer(tile, TAKE)), 'open: Take offered');
                 const gp = me.actor.system.currency.gp;
@@ -118,14 +120,14 @@ export function registerGroundTests(quench) {
                 await me.actor.deleteEmbeddedDocuments('Item', [tools.id]);
             });
 
-            it('2.4 the drop handler: the module\'s only without Item Piles and off any token; deleting the tile deletes its item and contents', async function () {
+            it('2.4 the drop handler: the module\'s only without Item Piles and off any token; deleting the tile deletes its item and contents', async function (this: any) {
                 await testMessage('2.4', 'drop handler, cleanup');
                 this.timeout(20000);
                 await game.settings.set('midi-qol', 'DragDropTarget', false);
                 const [torch] = await Item.createDocuments([{ name: `${PREFIX}Torch`, type: 'consumable' }]);
                 cleanup.push(() => torch.delete());
                 const point = { x: me.x + 3.5 * grid(), y: me.y + 0.5 * grid() };
-                const tiles = () => canvas.scene.tiles.filter(t => ground().isGround(t) && ground().groundItem(t)?.name === `${PREFIX}Torch`);
+                const tiles = () => canvas.scene.tiles.filter((t: any) => ground().isGround(t) && ground().groundItem(t)?.name === `${PREFIX}Torch`);
                 assert.isTrue(ground().onDropCanvasData(canvas, { type: 'Item', uuid: torch.uuid, ...point }, { itemPiles: true }), 'Item Piles active: left to it');
                 assert.isTrue(ground().onDropCanvasData(canvas, { type: 'Item', uuid: torch.uuid, x: me.x + 10, y: me.y + 10 }, { itemPiles: false }), 'on a token: not ours');
                 assert.isFalse(ground().onDropCanvasData(canvas, { type: 'Item', uuid: torch.uuid, ...point }, { itemPiles: false }), 'on the ground: ours');
@@ -136,7 +138,7 @@ export function registerGroundTests(quench) {
                 assert.ok(await until(() => !game.items.get(placed.id)), 'its item deleted with it');
             });
 
-            it('2.5 a container\'s item sheet has its lock and trap parts in the details tab (GM)', async function () {
+            it('2.5 a container\'s item sheet has its lock and trap parts in the details tab (GM)', async function (this: any) {
                 await testMessage('2.5', 'container sheet');
                 this.timeout(20000);
                 const box = await chest({ lockDC: 12 });
@@ -148,7 +150,7 @@ export function registerGroundTests(quench) {
                 const details = box.sheet.element.querySelector(".tab[data-tab='details']");
                 const lock = details?.querySelector(`[data-midi-lock='${LOCK}']`);
                 assert.ok(lock, 'the lock part');
-                assert.equal(lock.querySelector("[name='flags.midi-qol.interactable.lock.lockDC']")?.value, '12');
+                assert.equal(lock.querySelector("[name='flags.midi-qol-world.interactable.lock.lockDC']")?.value, '12');
                 assert.ok(details.querySelector(`[data-midi-trap='${LOCK}']`), 'the trap part');
             });
         });

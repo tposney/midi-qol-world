@@ -34,6 +34,10 @@
       {
         "id": "socketlib",
         "type": "module"
+      },
+      {
+        "id": "lib-wrapper",
+        "type": "module"
       }
     ],
     "recommends": [
@@ -45,7 +49,7 @@
     ]
   },
   "esmodules": [
-    "scripts/module.mjs"
+    "midi-qol-world.js"
   ],
   "styles": [
     "styles/world.css"
