@@ -44,6 +44,8 @@ export interface WorldApi {
     groundItem: typeof import("./ground.js").groundItem; isGround: typeof import("./ground.js").isGround; CONTAINER_LOCK: string;
   };
   locks: Locks["locksApi"];
+  /** The traps actor (none until the active GM has made it); fill adds the traps it has never had (GM) */
+  traps: { actor: () => Promise<Actor.Implementation | undefined>, fill: () => Promise<void> };
   objects: typeof import("./interactions/objects.js").objectsApi;
   targets: { world: Targets["worldTargetApi"] };
   use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;

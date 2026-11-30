@@ -49,3 +49,23 @@ export function isDefeated({ type, statuses = [], hp }: BodyState) {
   if (statuses.includes("dead")) return true;
   return type === "npc" && hp !== undefined && hp !== null && hp <= 0;
 }
+
+/** The creature's level for a trap's bands: a character's level, else its CR */
+function levelOf(actor: { system?: unknown } | null | undefined): number {
+  const details = (actor?.system as { details?: { level?: number, cr?: number } } | undefined)?.details;
+  return Number(details?.level ?? details?.cr ?? 1) || 1;
+}
+
+/** The activity for the creature that set the trap off: the one whose band ("(5-10)") holds its level, else the first usable */
+export function trapActivityFor<T extends { name?: string, midiProperties?: { automationOnly?: boolean } }>(activities: readonly T[], actor: { system?: unknown } | null | undefined): T | undefined {
+  const usable = activities.filter(a => !a.midiProperties?.automationOnly);
+  const level = levelOf(actor);
+  const banded = usable.find(a => {
+    const match = a.name?.match(/\((\d+)\s*[-–]\s*(\d+)\)/);
+    return !!match && level >= Number(match[1]) && level <= Number(match[2]);
+  });
+  // Above the highest band: the highest; otherwise the first (a trap without bands)
+  if (banded) return banded;
+  const bands = usable.filter(a => /\(\d+\s*[-–]\s*\d+\)/.test(a.name ?? ""));
+  return level > 20 && bands.length ? bands.at(-1) : usable[0] ?? activities[0];
+}

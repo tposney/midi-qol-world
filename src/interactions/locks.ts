@@ -2,6 +2,8 @@ import type { ConfigPart, InteractionContext, InteractionDefinition, Interaction
 import { MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
+import { trapActor } from "./traps.js";
+import { trapActivityFor } from "../logic.js";
 
 /*
  * M9 stage 1 (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 3d): locks and traps as one model
@@ -182,21 +184,12 @@ export async function triggerTrap(prefix: string, target: InteractionTarget, tok
 }
 
 type TrapActivity = ConstructorParameters<typeof MidiQOL.TrapWorkflow>[1];
-const TRAP_ACTOR = "trapActor";
 const TRAP_SOURCE = "trapSource";
 
-/** The module's trap actor (it uses traps' items), made once (GM) */
-async function trapActor(): Promise<Actor.Implementation | undefined> {
-  const existing = game.actors?.find(a => !!a.getFlag(MODULE_ID as never, TRAP_ACTOR as never));
-  if (existing) return existing as Actor.Implementation;
-  const [actor] = await Actor.implementation.createDocuments([{
-    name: game.i18n?.localize(lockKey("trapActor")) ?? "Midi-QOL: traps", type: "npc", img: "icons/svg/trap.svg",
-    flags: { [MODULE_ID]: { [TRAP_ACTOR]: true } }
-  }] as never);
-  return actor as Actor.Implementation | undefined;
-}
-
-/** The runTrapItem handler: the trap's item (a copy on the trap actor, refreshed when the item changes) used on the creature */
+/**
+ * The runTrapItem handler: the trap's item used on the creature by the traps actor (one of its own items directly, any
+ * other through a copy on it, refreshed when the item changes), its activity for the creature's level band
+ */
 export async function gmRunTrapItem(itemUuid: string, tokenUuid: string): Promise<void> {
   const source = await fromUuid(itemUuid);
   const token = fromUuidSync(tokenUuid) as TokenDocument.Implementation | null;
@@ -204,7 +197,8 @@ export async function gmRunTrapItem(itemUuid: string, tokenUuid: string): Promis
   const actor = await trapActor();
   if (!actor) return;
   const stamp = `${source.uuid}@${(source as { _stats?: { modifiedTime?: number } })._stats?.modifiedTime ?? 0}`;
-  let copy: Item.Implementation | undefined = actor.items.find(i => i.getFlag(MODULE_ID as never, TRAP_SOURCE as never) === stamp) as Item.Implementation | undefined;
+  let copy: Item.Implementation | undefined = source.parent === actor ? source as Item.Implementation
+    : actor.items.find(i => i.getFlag(MODULE_ID as never, TRAP_SOURCE as never) === stamp) as Item.Implementation | undefined;
   if (!copy) {
     const stale = actor.items.filter(i => String(i.getFlag(MODULE_ID as never, TRAP_SOURCE as never) ?? "").startsWith(`${source.uuid}@`));
     if (stale.length) await actor.deleteEmbeddedDocuments("Item", stale.map(i => i.id!));
@@ -214,7 +208,7 @@ export async function gmRunTrapItem(itemUuid: string, tokenUuid: string): Promis
     copy = (await actor.createEmbeddedDocuments("Item", [data as never]))?.[0] as Item.Implementation | undefined;
   }
   const activities = (copy?.system as { activities?: { contents: TrapActivity[] } } | undefined)?.activities?.contents ?? [];
-  const activity = activities.find(a => !(a as { midiProperties?: { automationOnly?: boolean } }).midiProperties?.automationOnly) ?? activities[0];
+  const activity = trapActivityFor(activities as (TrapActivity & { name?: string, midiProperties?: { automationOnly?: boolean } })[], token.actor);
   if (!activity) return;
   new MidiQOL.TrapWorkflow(actor, activity, [token.object as Token.Implementation]);
 }
