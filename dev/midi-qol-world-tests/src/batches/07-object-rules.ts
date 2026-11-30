@@ -165,6 +165,54 @@ export function registerObjectRuleTests(quench: any) {
           assert.ok(await waitFor(() => tile.flags[MOD].interactable.entries.find((e: any) => e.id === "lever")?.label === "Yank the lever", 5000), "saved to the record");
           assert.ok(MQ().interactions.available(me, tile).some((o: any) => o.label === "Yank the lever"), "offered under the new label");
         });
+
+        it("7.8 the lever preset on a tile: states off and on, its rule offered as \"Pull the lever\"; again, the rule's id gets a suffix; the config offers the tile's presets", async function (this: any) {
+          await testMessage("7.8", "lever preset");
+          this.timeout(30000);
+          const { tile } = await leverRoom([]);
+          await tile.update({ [`flags.${MOD}.interactable.state`]: null });
+          assert.isTrue(await api().behaviour.applyPreset(tile, "lever"));
+          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === tile) await app.close();
+          assert.deepEqual(tile.flags[MOD].interactable.state.states, ["off", "on"]);
+          assert.equal(tile.flags[MOD].interactable.state.value, "off");
+          const offer = MQ().interactions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#lever`);
+          assert.equal(offer?.label, game.i18n!.localize(`${MOD}.Preset.lever.use`));
+          await api().behaviour.applyPreset(tile, "lever");
+          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === tile) await app.close();
+          assert.sameMembers(api().behaviour.entries(tile).map((e: any) => e.id), ["lever", "lever2"]);
+          assert.isFalse(await api().behaviour.applyPreset(tile, "pressurePlate"), "a region's preset: not for a tile");
+          await tile.sheet.render({ force: true });
+          cleanup.push(() => tile.sheet.close());
+          assert.ok(await waitFor(() => tile.sheet.element?.querySelector("[data-midi-world-rules] [data-midi-world-presets]"), 5000), "the picker");
+          const options = [...tile.sheet.element.querySelectorAll("[data-midi-world-presets] option")].map((o: any) => o.value);
+          assert.sameMembers(options, ["lever", "lightSwitch", "focalPoint", "sign"]);
+        });
+
+        it("7.9 the pressure plate preset on a region: its \"Run its rules\" behaviour added and a rule setting off the traps actor's Poisoned Darts on entering", async function (this: any) {
+          await testMessage("7.9", "pressure plate preset");
+          this.timeout(30000);
+          const g = canvas!.grid!.size;
+          const region = await make("Region", { name: "W7 plate preset", levels: [me.level], shapes: [{ type: "rectangle", x: me._source.x, y: me._source.y - 2 * g, width: g, height: g }] });
+          await api().behaviour.applyPreset(region, "pressurePlate");
+          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === region) await app.close();
+          assert.ok(region.behaviors.some((b: any) => b.type === `${MOD}.rules`), "the behaviour");
+          const rule = api().behaviour.entries(region)[0];
+          assert.equal(rule.on, "object.entered");
+          const darts = api().traps.actor().items.find((i: any) => i.flags[MOD]?.trapKey === "dnd5e:dmgPoisonedDarts");
+          assert.equal(rule.do[0].trap.item, darts.uuid);
+          await api().behaviour.applyPreset(region, "pressurePlate");
+          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === region) await app.close();
+          assert.equal(region.behaviors.filter((b: any) => b.type === `${MOD}.rules`).length, 1, "one behaviour");
+        });
+
+        it("7.10 the object recipes in midi's entry editor: offered for an object, named from the world module's words", async function (this: any) {
+          await testMessage("7.10", "recipes");
+          const provider = MQ().services.entries("entryRecipes").find((e: any) => e.id === `${MOD}.objects`)?.provider;
+          const recipes = provider.recipes("object");
+          assert.includeMembers(recipes.map((r: any) => r.id), [`${MOD}.stepState`, `${MOD}.examine`, `${MOD}.trapOnEnter`]);
+          assert.lengthOf(provider.recipes("item"), 0, "not for items");
+          for (const r of recipes) assert.notEqual(game.i18n!.localize(r.label), r.label, `${r.id} has its words`);
+        });
       });
     },
     { displayName: "Midi QOL World 7. Object Rules Tests" }

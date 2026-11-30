@@ -47,7 +47,8 @@ export interface WorldApi {
   /** The traps actor (made on startup by the active GM when there isn't one) */
   traps: { actor: () => Actor.Implementation | undefined };
   /** What objects do: their entries and state (behaviour.ts) */
-  behaviour: typeof import("./interactions/behaviour.js").behaviourApi;
+  behaviour: typeof import("./interactions/behaviour.js").behaviourApi & {
+    presets: typeof import("./interactions/presets.js").OBJECT_PRESETS; applyPreset: typeof import("./interactions/presets.js").applyPreset };
   objects: typeof import("./interactions/objects.js").objectsApi;
   targets: { world: Targets["worldTargetApi"] };
   use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;
