@@ -7,7 +7,7 @@
  * access; the canvas controls. actor1 starts 5 ft from Orc2, 20 ft from Orc1. Dice fixed with CONFIG.Dice.randomUniform;
  * rolls fast-forwarded.
  */
-import { api, testMessage, actor1Name, target1Name, target2Name, getToken, waitFor, createOrdered, settingsFor } from '../helpers.js';
+import { api, testMessage, actor1Name, target1Name, target2Name, getToken, waitFor, createOrdered, settingsFor, player2, playerDo } from '../helpers.js';
 
 export function registerHiddenTests(quench: any) {
   quench.registerBatch(
@@ -183,6 +183,23 @@ export function registerHiddenTests(quench: any) {
           await settle(300);
           assert.isFalse(tile.hidden, "the GM showed it: it stays shown");
           assert.equal(tile.flags["midi-qol-world"].interactable.search.dc, 14, "its DC kept");
+        });
+
+        it("6.9 (Player2) a search that misses something hidden tells the searcher nothing: the GM alone has what was missed", async function (this: any) {
+          await testMessage("6.9", "missed search, as the player");
+          if (!player2()?.active) return this.skip();
+          this.timeout(40000);
+          const p = centre(me);
+          await create("Tile", [{ x: p.x + 50, y: p.y - 50, width: 50, height: 50, hidden: true, texture: { src: "icons/svg/chest.svg" },
+            flags: { "midi-qol-world": { interactable: { search: { dc: 40 } } } } }]);
+          const since = Date.now();
+          const result = await playerDo("search", { subject: me.uuid, skill: "prc" });
+          assert.isTrue(result.done, result.reason ?? "searched");
+          assert.notOk(result.seen.some((m: any) => /misses/i.test(m.content) || m.content === "(hidden)"), `the player sees nothing of it (${JSON.stringify(result.seen)})`);
+          const gmLog = game.messages!.contents.filter((m: any) => m.timestamp >= since && /misses/i.test(m.content));
+          assert.lengthOf(gmLog, 1, "the GM has the missed list");
+          assert.isTrue(gmLog[0].author?.isGM, "made by the GM");
+          await gmLog[0].delete();
         });
 
         it("6.5 a placeable's config has its find DC and skills (the Hidden part, on), saved with the form", async function (this: any) {
