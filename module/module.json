@@ -48,6 +48,11 @@
       }
     ]
   },
+  "documentTypes": {
+    "RegionBehavior": {
+      "rules": {}
+    }
+  },
   "esmodules": [
     "midi-qol-world.js"
   ],

@@ -4,7 +4,8 @@
  * What an object does, as midi entries on its record: a use entry is offered under its own label and runs its actions
  * for the creature using it (here a lever tile beside actor1: its state steps off/on, a door opens and closes, a light
  * is shown when it is on); an entry whose condition doesn't hold is not done and spends nothing; the rules field of
- * the config is saved as data, and invalid JSON is refused.
+ * the config is saved as data, and invalid JSON is refused; examine reveals each result its roll meets (a focal point);
+ * a check on an object is the creature's, its then or else run on the result.
  */
 import { MOD, api, testMessage, actor1Name, getToken, waitFor } from '../helpers.js';
 
@@ -88,6 +89,64 @@ export function registerObjectRuleTests(quench: any) {
           finally { (ui.notifications as any).error = notify; }
           assert.equal(tile.flags[MOD].interactable.entries.length, 2, "unchanged");
           assert.ok(shown.some(m => /not saved/i.test(m)), "told why");
+        });
+
+        it("7.4 examine (a focal point): the creature's best skill rolled, every result whose DC the total meets revealed, none above it", async function (this: any) {
+          await testMessage("7.4", "examine");
+          this.timeout(30000);
+          const results = [{ dc: 5, text: "W7 scratches on the floor" }, { dc: 15, text: "W7 a loose stone" }, { dc: 99, text: "W7 the hidden rune" }];
+          const { tile } = await leverRoom([{ id: "look", on: "object.used", label: "Examine the statue", takes: "none", do: [{ examine: { skills: ["inv", "prc"], results, to: "self" } }] }]);
+          const random = CONFIG.Dice.randomUniform;
+          CONFIG.Dice.randomUniform = () => 0.001;
+          cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+          const before = new Set(game.messages!.map((m: any) => m.id));
+          const result = await MQ().interactions.run(`${MOD}.object.use#look`, me, tile);
+          assert.isTrue(result.done, result.reason);
+          const shown = () => game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string);
+          assert.ok(await waitFor(() => shown().some(c => c.includes("a loose stone")), 6000), "the DC 15 result");
+          assert.ok(shown().some(c => c.includes("scratches on the floor")), "the DC 5 result");
+          assert.notOk(shown().some(c => c.includes("the hidden rune")), "not the DC 99 one");
+        });
+
+        it("7.5 a check on an object: the creature using it rolls; then on a success, else on a failure", async function (this: any) {
+          await testMessage("7.5", "check then else");
+          this.timeout(30000);
+          const rule = (dc: number) => [{ id: "push", on: "object.used", label: "Push the statue", takes: "none",
+            do: [{ check: { skill: ["ath"], dc }, then: [{ objectState: { set: "on" } }], else: [{ objectState: { set: "stuck" } }] }] }];
+          const random = CONFIG.Dice.randomUniform;
+          cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+          const easy = await leverRoom(rule(5));
+          await easy.tile.update({ [`flags.${MOD}.interactable.state.states`]: ["off", "on", "stuck"] });
+          CONFIG.Dice.randomUniform = () => 0.001;
+          await MQ().interactions.run(`${MOD}.object.use#push`, me, easy.tile);
+          assert.ok(await waitFor(() => state(easy.tile) === "on", 6000), `a 20 against DC 5: then (${state(easy.tile)})`);
+          await easy.tile.update({ [`flags.${MOD}.interactable.entries`]: rule(40) });
+          CONFIG.Dice.randomUniform = () => 0.999;
+          await MQ().interactions.run(`${MOD}.object.use#push`, me, easy.tile);
+          assert.ok(await waitFor(() => state(easy.tile) === "stuck", 6000), `a 1 against DC 40: else (${state(easy.tile)})`);
+        });
+
+        it("7.6 a floor trap: a region with \"Run its rules\" whose rule on entering sets off the traps actor's Electric Shock on the creature", async function (this: any) {
+          await testMessage("7.6", "region trap");
+          this.timeout(40000);
+          const g = canvas!.grid!.size;
+          const x = me._source.x, y = me._source.y;
+          const shock = api().traps.actor().items.find((i: any) => i.flags[MOD]?.trapKey === "own:mqwTrapShock0000");
+          // Two squares north of actor1 (south is actor2's), on its level (a region on no level holds no one)
+          const region = await make("Region", { name: "W7 pressure plate", levels: [me.level], shapes: [{ type: "rectangle", x: x, y: y - 2 * g, width: g, height: g }],
+            behaviors: [{ type: `${MOD}.rules`, system: {} }],
+            flags: { [MOD]: { interactable: { entries: [{ id: "plate", on: "object.entered", do: [{ trap: { item: shock.uuid } }] }] } } } });
+          assert.ok(region.behaviors.some((b: any) => b.type === `${MOD}.rules`), "the behaviour");
+          const hp = me.actor.system.attributes.hp.value;
+          const home = { x, y };
+          cleanup.push(async () => { await me.update(home, { animate: false } as any); await me.actor.update({ "system.attributes.hp.value": hp }); });
+          const random = CONFIG.Dice.randomUniform;
+          CONFIG.Dice.randomUniform = () => 0.999;
+          cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+          await me.update({ y: y - 2 * g }, { animate: false } as any);
+          // The movement pauses at the edge while the rules run, then goes on
+          assert.ok(await waitFor(() => me.y === y - 2 * g, 10000), `moved onto it (y ${me.y})`);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value < hp, 10000), `the trap went off (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
         });
       });
     },

@@ -1,8 +1,9 @@
 import type { ActionHandler, ActionSchema, EventDefinition, FoundEntry, InteractionContext } from "@midi-qol/types";
 import { MODULE_ID } from "../constants.js";
-import { asGM, registerGMHandler } from "../socket.js";
+import { asGM, registerGMHandler, requester, type SocketContext } from "../socket.js";
 import { partOf, partPath, RECORD } from "./record.js";
 import { actionStored, nextState, type ObjectState } from "../logic.js";
+import { gmRunTrapItem } from "./locks.js";
 
 /*
  * What an object does, as midi entries on its record (`flags.midi-qol-world.interactable.entries`): the same rules
@@ -17,6 +18,9 @@ import { actionStored, nextState, type ObjectState } from "../logic.js";
 
 export const USED_EVENT = "object.used";
 export const STATE_EVENT = "object.state";
+/** A region's events, raised by its "Run its rules" behaviour for the creature whose token it is */
+export const REGION_EVENTS = { entered: "object.entered", left: "object.left", turnStart: "object.turnStart", turnEnd: "object.turnEnd" } as const;
+export const RULES_BEHAVIOR = `${MODULE_ID}.rules`;
 const USE_INTERACTION = `${MODULE_ID}.object.use`;
 
 type Entry = { id: string, on: string | string[], label?: string, description?: string, takes?: string, do: unknown[], [key: string]: unknown };
@@ -80,7 +84,7 @@ function sameScene(doc: SceneDoc, uuid: unknown): SceneDoc | undefined {
   return other && other.parent === doc.parent ? other : undefined;
 }
 
-type Applier = (doc: SceneDoc, params: Record<string, unknown>, user: User) => Promise<unknown>;
+type Applier = (doc: SceneDoc, params: Record<string, unknown>, user: User, extra?: Record<string, unknown>) => Promise<unknown>;
 const appliers = new Map<string, Applier>();
 
 appliers.set("objectState", async (doc, params) => {
@@ -113,13 +117,45 @@ appliers.set("texture", async (doc, params) => {
   if (tile instanceof TileDocument && typeof params.src === "string") await tile.update({ "texture.src": params.src });
 });
 
+type Reveal = { text?: string, page?: string, to?: "self" | "gm" | "all" };
+
+/** A text or a journal page's content shown in chat, as the object: to the user who acted (and the GM), the GM, or everyone */
+async function reveal(doc: SceneDoc, params: Reveal, user: User) {
+  let content = typeof params.text === "string" ? params.text : "";
+  const page = typeof params.page === "string" ? fromUuidSync(params.page) as { name?: string, text?: { content?: string } } | null : null;
+  if (page) content += `${content ? "<hr>" : ""}<h3>${foundry.utils.escapeHTML(page.name ?? "")}</h3>${page.text?.content ?? ""}`;
+  if (!content) return;
+  const gms = game.users.filter(u => u.isGM).map(u => u.id!);
+  const to = params.to ?? "self";
+  const whisper = to === "all" ? [] : to === "gm" ? gms : [...new Set([user.id!, ...gms])];
+  const html = await foundry.applications.ux.TextEditor.implementation.enrichHTML(content, { secrets: false });
+  await ChatMessage.implementation.create({ content: html, whisper, speaker: { alias: doc.name || say("object") } });
+}
+appliers.set("reveal", (doc, params, user) => reveal(doc, params as Reveal, user));
+// The examine roll's results: those whose DC the total meets
+appliers.set("examine", async (doc, params, user, extra) => {
+  const total = Number(extra?.total);
+  if (!Number.isFinite(total)) return;
+  for (const result of examineResults(params)) if (total >= result.dc) await reveal(doc, { to: params.to as Reveal["to"], ...result }, user);
+});
+
+// A trap item (the traps actor's, or any) set off on the creature
+appliers.set("trap", async (_doc, params, _user, extra) => {
+  if (typeof params.item === "string" && typeof extra?.token === "string") await gmRunTrapItem(params.item, extra.token);
+});
+
+type ExamineResult = Reveal & { dc: number };
+const examineResults = (params: Record<string, unknown>): ExamineResult[] =>
+  (Array.isArray(params.results) ? params.results : []).filter((r): r is ExamineResult => !!r && typeof r === "object" && Number.isFinite(Number((r as ExamineResult).dc)))
+    .map(r => ({ ...r, dc: Number(r.dc) })).sort((a, b) => a.dc - b.dc);
+
 /** The GM's side: only an action stored on that scene placeable, applied by its own applier */
-async function gmObjectAction(data: { object: string, key: string, action: Record<string, unknown> }) {
+async function gmObjectAction(this: SocketContext, data: { object: string, key: string, action: Record<string, unknown>, extra?: Record<string, unknown> }) {
   const doc = fromUuidSync(data.object) as SceneDoc | null;
   const apply = appliers.get(data.key);
   if (!doc || !(doc.parent instanceof Scene) || !apply || !storedAction(doc, data.action)) return undefined;
   const params = data.action[data.key];
-  return apply(doc, params && typeof params === "object" ? params as Record<string, unknown> : {}, game.user);
+  return apply(doc, params && typeof params === "object" ? params as Record<string, unknown> : {}, requester(this), data.extra);
 }
 
 /** A scene action's handler: on an object, through the GM; a state change then runs the object's state event */
@@ -137,6 +173,35 @@ function sceneAction(key: string) {
   };
 }
 
+/** Examine: the creature's best of the skills rolled; the GM reveals each result the total meets; success when it meets the lowest */
+async function examineAction(run: ActionRun) {
+  const doc = run.found.document as SceneDoc;
+  const params = (run.action.examine ?? {}) as Record<string, unknown>;
+  const actor = run.context.actor as Actor.Implementation & { system: { skills?: Record<string, { total?: number }> } };
+  if (run.found.home !== "object" || !doc?.uuid || !actor) return undefined;
+  const skills = [params.skills ?? params.skill ?? "inv"].flat().filter((s): s is string => typeof s === "string");
+  const skill = [...skills].sort((a, b) => (actor.system.skills?.[b]?.total ?? 0) - (actor.system.skills?.[a]?.total ?? 0))[0];
+  // @ts-expect-error no dnd5e-types
+  const rolls = await actor.rollSkill({ skill }, { configure: false }, { create: true }) as Roll[] | Roll | null;
+  const roll = Array.isArray(rolls) ? rolls[0] : rolls;
+  if (!roll) return undefined;
+  const total = roll.total ?? 0;
+  await asGM("objectAction", { object: doc.uuid, key: "examine", action: run.action as Record<string, unknown>, extra: { total } });
+  const lowest = examineResults(params)[0]?.dc;
+  return lowest === undefined ? undefined : { success: total >= lowest };
+}
+
+/** A trap item set off on the creature the event is about (its token), by the GM */
+async function trapAction(run: ActionRun) {
+  const doc = run.found.document as SceneDoc;
+  const token = (run.context.event as { token?: string } | undefined)?.token ?? tokenOf(run.context.actor, doc)?.uuid;
+  if (run.found.home !== "object" || !doc?.uuid || !token) return undefined;
+  await asGM("objectAction", { object: doc.uuid, key: "trap", action: run.action as Record<string, unknown>, extra: { token } });
+  return undefined;
+}
+/** The creature's token on the object's scene */
+const tokenOf = (actor: Actor.Implementation, doc: SceneDoc) => (actor.getActiveTokens(false, true) as TokenDocument.Implementation[]).find(t => t.parent === doc.parent);
+
 /** A sound, heard by everyone (or only the user) */
 async function soundAction(run: ActionRun) {
   const params = (run.action.sound ?? {}) as { src?: string, volume?: number, everyone?: boolean };
@@ -153,6 +218,11 @@ const SCHEMAS: Record<string, { label: string, fields: ActionSchema["fields"] }>
   door: { label: "Set a door", fields: [{ path: "door.door", label: "Door (uuid)", type: "string" },
     { path: "door.state", label: "State", type: "select", options: ["open", "closed", "locked", "toggle"] }] },
   texture: { label: "Change a tile's image", fields: [{ path: "texture.src", label: "Image", type: "string" }, { path: "texture.tile", label: "Tile (uuid; empty: this one)", type: "string" }] },
+  reveal: { label: "Reveal", fields: [{ path: "reveal.text", label: "Text", type: "string" }, { path: "reveal.page", label: "Journal page (uuid)", type: "string" },
+    { path: "reveal.to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
+  examine: { label: "Examine (a skill check revealing what its total meets)", fields: [{ path: "examine.skills", label: "Skills", type: "multiselect", options: { list: "skills" } },
+    { path: "examine.to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
+  trap: { label: "Set off a trap", fields: [{ path: "trap.item", label: "Trap item (uuid)", type: "string" }] },
   sound: { label: "Play a sound", fields: [{ path: "sound.src", label: "Sound", type: "string" }, { path: "sound.volume", label: "Volume", type: "number" },
     { path: "sound.everyone", label: "Everyone hears it", type: "boolean" }] }
 };
@@ -233,13 +303,46 @@ function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement
   addPart(form, 40, { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length });
 }
 
+/** The region's rules at its events: run on the mover's client (or the active GM's at a turn), the movement paused meanwhile */
+class RulesBehavior extends foundry.data.regionBehaviors.RegionBehaviorType<{}> {
+  static LOCALIZATION_PREFIXES = [`BEHAVIOR.TYPES.${RULES_BEHAVIOR}`, "BEHAVIOR.TYPES.base"];
+  static defineSchema() { return {}; }
+  static events = {
+    [CONST.REGION_EVENTS.TOKEN_MOVE_IN]: function (this: RulesBehavior, event: RegionEventLike) { return this.raise(REGION_EVENTS.entered, event); },
+    [CONST.REGION_EVENTS.TOKEN_MOVE_OUT]: function (this: RulesBehavior, event: RegionEventLike) { return this.raise(REGION_EVENTS.left, event); },
+    [CONST.REGION_EVENTS.TOKEN_TURN_START]: function (this: RulesBehavior, event: RegionEventLike) { return this.raise(REGION_EVENTS.turnStart, event); },
+    [CONST.REGION_EVENTS.TOKEN_TURN_END]: function (this: RulesBehavior, event: RegionEventLike) { return this.raise(REGION_EVENTS.turnEnd, event); }
+  };
+  async raise(eventId: string, event: RegionEventLike) {
+    if (!event.user?.isSelf) return;
+    const token = event.data?.token;
+    const region = (this as unknown as { region?: SceneDoc }).region;
+    if (!token?.actor || !region || !objectEntries(region).some(entry => onEvent(entry, eventId))) return;
+    const resume = event.data?.movement ? token.pauseMovement?.() : undefined;
+    try {
+      if (token.rendered) await token.object?.movementAnimationPromise;
+      await runObjectEvent(eventId, region, token.actor, { token: token.uuid });
+    } finally {
+      await resume?.();
+    }
+  }
+}
+type RegionEventLike = { user?: User, data?: { token?: TokenDocument.Implementation & { pauseMovement?: () => () => Promise<unknown>, rendered?: boolean, object?: { movementAnimationPromise?: Promise<unknown> } | null }, movement?: unknown } };
+
+export function registerObjectBehaviourType() {
+  (CONFIG.RegionBehavior.dataModels as unknown as Record<string, unknown>)[RULES_BEHAVIOR] = RulesBehavior;
+}
+
 export function registerObjectBehaviour() {
-  for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"]] as const)
+  for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"], [REGION_EVENTS.entered, "entered"], [REGION_EVENTS.left, "left"],
+    [REGION_EVENTS.turnStart, "turnStart"], [REGION_EVENTS.turnEnd, "turnEnd"]] as const)
     MidiQOL.entries.registerEvent(id, { label: `${MODULE_ID}.Object.Event.${key}`, collect: collectFor(id),
       wording: { label: `${MODULE_ID}.Object.Event.${key}`, group: "object", only: "object" } });
-  for (const key of ["objectState", "show", "door", "texture"])
+  for (const key of ["objectState", "show", "door", "texture", "reveal"])
     MidiQOL.entries.registerAction(key, sceneAction(key), { schema: { fields: SCHEMAS[key].fields }, label: SCHEMAS[key].label });
   MidiQOL.entries.registerAction("sound", soundAction, { schema: { fields: SCHEMAS.sound.fields }, label: SCHEMAS.sound.label });
+  MidiQOL.entries.registerAction("trap", trapAction, { schema: { fields: SCHEMAS.trap.fields }, label: SCHEMAS.trap.label });
+  MidiQOL.entries.registerAction("examine", examineAction, { schema: { fields: SCHEMAS.examine.fields }, label: SCHEMAS.examine.label });
   registerGMHandler("objectAction", gmObjectAction);
   registerUseInteraction();
   for (const name of PLACEABLES) Hooks.on(`preUpdate${name}` as never, ((_doc: unknown, changes: Record<string, unknown>) => parseRules(changes)) as never);

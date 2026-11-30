@@ -11,7 +11,7 @@ import { registerWorldTargetKeybinding, setupWorldTargets, worldTargetApi } from
 import { objectsApi, setupObjects } from "./interactions/objects.js";
 import { drawObjectControls, objectControls, setupObjectControls, useObject } from "./interactions/controls.js";
 import { registerHidden } from "./interactions/hidden.js";
-import { behaviourApi, registerObjectBehaviour } from "./interactions/behaviour.js";
+import { behaviourApi, registerObjectBehaviour, registerObjectBehaviourType } from "./interactions/behaviour.js";
 import { registerTraps, trapActor } from "./interactions/traps.js";
 import { partPath, RECORD } from "./interactions/record.js";
 import { setupSocket } from "./socket.js";
@@ -28,6 +28,7 @@ const define = (services: typeof MidiQOL.services | undefined) => { if (!defined
 
 Hooks.once("init", () => {
   registerSettings();
+  registerObjectBehaviourType();
   setupSocket();
   registerWorldTargetKeybinding();
 });

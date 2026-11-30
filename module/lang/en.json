@@ -153,5 +153,13 @@
   "midi-qol-world.Object.badRules": "Rules not saved: {error}",
   "midi-qol-world.Object.notAList": "the rules must be a list of entries",
   "midi-qol-world.Object.Event.used": "Is used",
-  "midi-qol-world.Object.Event.state": "Changes state"
+  "midi-qol-world.Object.Event.state": "Changes state",
+  "midi-qol-world.Object.object": "Object",
+  "midi-qol-world.Object.Event.entered": "A creature enters it",
+  "midi-qol-world.Object.Event.left": "A creature leaves it",
+  "midi-qol-world.Object.Event.turnStart": "A creature in it starts its turn",
+  "midi-qol-world.Object.Event.turnEnd": "A creature in it ends its turn",
+  "TYPES.RegionBehavior.midi-qol-world.rules": "Run its rules (Midi QOL World)",
+  "BEHAVIOR.TYPES.midi-qol-world.rules.Label": "Run its rules",
+  "BEHAVIOR.TYPES.midi-qol-world.rules.Hint": "Runs the region's Midi QOL rules (its Rules part) when a creature enters or leaves it, or starts or ends its turn in it."
 }
