@@ -233,7 +233,7 @@ export function registerObjectRuleTests(quench: any) {
           assert.sameMembers(options, ["toggle", "doorFollows", "showFollows", "examine", "read"], "a tile's (not the region trap)");
         });
 
-        it("7.15 a door's Rules part: its rules in words (about the object, not an owner); no states or on/off behaviours, examine and read offered", async function (this: any) {
+        it("7.15 a door's Rules part: its rules in words (about the object, not an owner); no states or on/off behaviours, examine and read offered; the triggers registered per type", async function (this: any) {
           await testMessage("7.15", "door rules part");
           this.timeout(20000);
           const x = me._source.x - 3 * canvas!.grid!.size;
@@ -250,6 +250,20 @@ export function registerObjectRuleTests(quench: any) {
           assert.isNull(part.querySelector(`[name$="state.states"]`), "no states on a door");
           const options = [...part.querySelectorAll("[data-midi-world-behaviours] option")].map((o: any) => o.value);
           assert.sameMembers(options, ["examine", "read"], "no on/off behaviours");
+          // The triggers each kind offers in the rule editor: registered per type
+          const offered = (type: string) => (globalThis as any).MidiQOL.entries.triggersFor(type);
+          const door = offered("object.door");
+          for (const id of ["hit", "attacked", "object.opened", "object.used"]) assert.isTrue(door.has(id), `a door: ${id}`);
+          for (const id of ["attacks", "object.entered", "turnStart"]) assert.isFalse(door.has(id), `not on a door: ${id}`);
+          assert.isTrue(offered("object.region").has("object.entered"), "a region: entered");
+          assert.isFalse(offered("object.region").has("hit"), "a region isn't attacked");
+          const npc = offered("actor.npc");
+          assert.isTrue(npc.has("attacks") && npc.has("hit"), "an actor's: midi's events");
+          assert.isFalse(npc.has("object.opened"), "not an object's");
+          const off = (globalThis as any).MidiQOL.entries.registerTriggers("object.door", ["w7.knocked"]);
+          assert.isTrue(offered("object.door").has("w7.knocked"), "a module's trigger added");
+          off();
+          assert.isFalse(offered("object.door").has("w7.knocked"), "and taken off");
         });
 
         it("7.9 Trap when entered on a region: its \"Run its rules\" behaviour added once and a rule setting off the traps actor's Poisoned Darts", async function (this: any) {

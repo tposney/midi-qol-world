@@ -389,12 +389,26 @@ export function openRulesEditor(doc: SceneDoc) {
 const isObjectDocument = (doc: unknown) => doc instanceof foundry.abstract.Document && !(doc instanceof TokenDocument) && (doc as SceneDoc).parent instanceof Scene
   && PLACEABLES.includes((doc as { documentName?: string }).documentName as typeof PLACEABLES[number]);
 
+/** What happens to an attackable object (its stand-in's target events) */
+const ATTACK_EVENTS = ["attacked", "hit", "missed", "damaged"];
+const OBJECT_TYPES: Record<string, string> = { Wall: "wall", Tile: "tile", Region: "region", AmbientLight: "light", AmbientSound: "sound", Drawing: "drawing", Note: "note" };
+/** An object's trigger type: a door, a wall, a tile... */
+function objectType(doc: unknown): string | undefined {
+  if (doc instanceof WallDocument && doc.door) return "door";
+  return OBJECT_TYPES[(doc as { documentName?: string }).documentName ?? ""];
+}
+
 export function registerObjectBehaviour() {
-  MidiQOL.entries.registerHome(`${MODULE_ID}.objects`, { claims: isObjectDocument, path: partPath("entries") });
+  MidiQOL.entries.registerHome(`${MODULE_ID}.objects`, { claims: isObjectDocument, path: partPath("entries"), typeOf: objectType });
+  // The triggers each kind of object offers in the rule editor (a module adds its own with registerTriggers)
+  MidiQOL.entries.registerTriggers("object", [USED_EVENT, STATE_EVENT]);
+  MidiQOL.entries.registerTriggers("object.door", [...Object.values(LOCK_EVENTS), ...ATTACK_EVENTS]);
+  for (const type of ["wall", "tile"]) MidiQOL.entries.registerTriggers(`object.${type}`, ATTACK_EVENTS);
+  MidiQOL.entries.registerTriggers("object.region", Object.values(REGION_EVENTS));
   for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"], ...Object.entries(REGION_EVENTS).map(([k, v]) => [v, k] as const),
     ...Object.entries(LOCK_EVENTS).map(([k, v]) => [v, k] as const)] as const)
     MidiQOL.entries.registerEvent(id, { label: `${MODULE_ID}.Object.Event.${key}`, collect: collectFor(id),
-      wording: { label: `${MODULE_ID}.Object.Event.${key}`, group: "object", only: "object" } });
+      wording: { label: `${MODULE_ID}.Object.Event.${key}`, group: "happens", only: "object" } });
   for (const key of ["objectState", "show", "door", "texture", "reveal"])
     MidiQOL.entries.registerAction(key, sceneAction(key), { schema: { fields: SCHEMAS[key].fields }, label: SCHEMAS[key].label });
   MidiQOL.entries.registerAction("sound", soundAction, { schema: { fields: SCHEMAS.sound.fields }, label: SCHEMAS.sound.label });
