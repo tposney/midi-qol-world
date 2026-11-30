@@ -4,7 +4,7 @@ import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
 import { ensureTrapActor } from "./traps.js";
 import { LOCK_EVENTS, runObjectEvent } from "./behaviour.js";
-import { trapActivityFor } from "../logic.js";
+import { TRAP_BANDS, trapActivityFor } from "../logic.js";
 
 /*
  * M9 stage 1 (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 3d): locks and traps as one model
@@ -25,6 +25,8 @@ export interface Trap {
   /** What it does: an item's uuid (a feature with a save, damage or attack activity), used on whoever sets it off */
   item?: string;
   resets?: boolean;
+  /** The level its item's bands are picked for (1, 5, 11, 17); unset, the level of the creature that sets it off */
+  band?: number;
   /** Dispositions that have found it */
   found?: number[];
   disarmed?: boolean;
@@ -179,8 +181,9 @@ export async function triggerTrap(prefix: string, target: InteractionTarget, tok
   if (!trap.resets) await updateLockable(prefix, target, { [TRAP("disarmed")]: true });
   if (token?.actor) await runObjectEvent(LOCK_EVENTS.trapTriggered, target as unknown as Parameters<typeof runObjectEvent>[1], token.actor, { by: token.uuid });
   if (trap.item && token?.uuid) {
-    if (game.user?.isGM) await gmRunTrapItem(trap.item, token.uuid);
-    else await asGM("runTrapItem", { itemUuid: trap.item, tokenUuid: token.uuid });
+    const band = num(trap.band);
+    if (game.user?.isGM) await gmRunTrapItem(trap.item, token.uuid, band);
+    else await asGM("runTrapItem", { itemUuid: trap.item, tokenUuid: token.uuid, band });
     return;
   }
   await ChatMessage.create({ speaker: token?.actor ? ChatMessage.getSpeaker({ actor: token.actor as Actor.Stored }) : {}, content: `<p>${say(lockKey("trapTriggered"), { name: token?.name ?? "" })}</p>` });
@@ -191,9 +194,9 @@ const TRAP_SOURCE = "trapSource";
 
 /**
  * The runTrapItem handler: the trap's item used on the creature by the traps actor (one of its own items directly, any
- * other through a copy on it, refreshed when the item changes), its activity for the creature's level band
+ * other through a copy on it, refreshed when the item changes), its activity for the band it is set for, else the creature's level
  */
-export async function gmRunTrapItem(itemUuid: string, tokenUuid: string): Promise<void> {
+export async function gmRunTrapItem(itemUuid: string, tokenUuid: string, band?: number): Promise<void> {
   const source = await fromUuid(itemUuid);
   const token = fromUuidSync(tokenUuid) as TokenDocument.Implementation | null;
   if (!(source instanceof Item) || !token?.object) return;
@@ -211,7 +214,7 @@ export async function gmRunTrapItem(itemUuid: string, tokenUuid: string): Promis
     copy = (await actor.createEmbeddedDocuments("Item", [data as never]))?.[0] as Item.Implementation | undefined;
   }
   const activities = (copy?.system as { activities?: { contents: TrapActivity[] } } | undefined)?.activities?.contents ?? [];
-  const activity = trapActivityFor(activities as (TrapActivity & { name?: string, midiProperties?: { automationOnly?: boolean } })[], token.actor);
+  const activity = trapActivityFor(activities as (TrapActivity & { name?: string, midiProperties?: { automationOnly?: boolean } })[], token.actor, band);
   if (!activity) return;
   new MidiQOL.TrapWorkflow(actor, activity, [token.object as Token.Implementation]);
 }
@@ -380,6 +383,13 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
   };
 }
 
+/** A trap's band choices: automatic (the level of whoever sets it off) or one of the bands */
+export function trapBandOptions(): { value: string, label: string }[] {
+  const label = (key: string, values?: Record<string, string>) => say(lockKey(`Field.${key}`), values);
+  return [{ value: "", label: label("bandAuto") },
+    ...TRAP_BANDS.map((start, i) => ({ value: String(start), label: label("bandLevels", { from: String(start), to: String(TRAP_BANDS[i + 1] ? TRAP_BANDS[i + 1] - 1 : 20) }) }))];
+}
+
 /** A holder's config parts (midi's Interactions section): its lock (data-midi-lock) and its trap (data-midi-trap), each
  * with its toggle; saved with the form */
 export function lockConfigParts(prefix: string, target: unknown): { lock: ConfigPart, trap: ConfigPart } | undefined {
@@ -406,19 +416,24 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
   const trapSet = document.createElement("fieldset");
   trapSet.dataset.midiTrap = prefix;
   const item = foundry.applications.elements.HTMLDocumentTagsElement.create({ name: name("trap.item"), type: "Item", single: true, value: trap.item ? [trap.item] : [] } as never);
+  // The band: automatic (the opener's level) or the level the trap is set for
+  const bandSelect = foundry.applications.fields.createSelectInput({ name: name("trap.band"), value: num(trap.band) === undefined ? "" : String(trap.band),
+    options: trapBandOptions() } as never);
+  bandSelect.dataset.dtype = "Number";
   const notes = document.createElement("textarea");
   Object.assign(notes, { name: name("trap.notes"), rows: 2, value: trap.notes ?? "", placeholder: label("notesHint") });
   trapSet.append(
     compactRow(label("dcs"), [label("findDC"), numberInput(name("trap.findDC"), trap.findDC)], [label("disarmDC"), numberInput(name("trap.disarmDC"), trap.disarmDC)],
       [label("resets"), checkInput(name("trap.resets"), trap.resets)]),
     foundry.applications.fields.createFormGroup({ label: label("item"), hint: label("itemHint"), input: item as unknown as HTMLElement }),
+    foundry.applications.fields.createFormGroup({ label: label("band"), hint: label("bandHint"), input: bandSelect }),
     foundry.applications.fields.createFormGroup({ label: label("notes"), input: notes, stacked: true } as never));
   const status = [trap.found?.length ? label("foundStatus", { count: String(trap.found.length) }) : "", trap.disarmed ? label("disarmedStatus") : ""].filter(Boolean);
   if (status.length) trapSet.append(statusLine(status.join(" · "), { label: label("reset"), onClick: () => set({ "trap.found": [], "trap.disarmed": false }) }));
 
   return {
     lock: { fieldset: lock, label: label("toggleLock"), on: num(data.lockDC) !== undefined || num(data.forceDC) !== undefined || !!data.key || !!data.spiked || !!data.broken || !!data.jammed },
-    trap: { fieldset: trapSet, label: label("toggleTrap"), on: num(trap.findDC) !== undefined || num(trap.disarmDC) !== undefined || !!trap.item || !!trap.notes }
+    trap: { fieldset: trapSet, label: label("toggleTrap"), on: num(trap.findDC) !== undefined || num(trap.disarmDC) !== undefined || !!trap.item || !!trap.notes || num(trap.band) !== undefined }
   };
 }
 
@@ -439,5 +454,5 @@ export function registerLockHandlers() {
     if (!doc || !((doc as { parent?: unknown }).parent instanceof Scene)) return;
     await gmUpdateLockable(data.prefix, doc, data.changes ?? {}, data.options ?? {});
   });
-  registerGMHandler("runTrapItem", (data: { itemUuid: string, tokenUuid: string }) => gmRunTrapItem(data.itemUuid, data.tokenUuid));
+  registerGMHandler("runTrapItem", (data: { itemUuid: string, tokenUuid: string, band?: number }) => gmRunTrapItem(data.itemUuid, data.tokenUuid, num(data.band)));
 }

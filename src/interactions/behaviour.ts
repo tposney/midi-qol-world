@@ -3,7 +3,7 @@ import { MODULE_ID } from "../constants.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "../socket.js";
 import { partOf, partPath, RECORD } from "./record.js";
 import { actionStored, nextState, type ObjectState } from "../logic.js";
-import { gmRunTrapItem } from "./locks.js";
+import { gmRunTrapItem, trapBandOptions } from "./locks.js";
 
 /*
  * What an object does, as midi entries on its record (`flags.midi-qol-world.interactable.entries`): the same rules
@@ -154,7 +154,8 @@ appliers.set("examine", async (doc, params, user, extra) => {
 
 // A trap item (the traps actor's, or any) set off on the creature
 appliers.set("trap", async (_doc, params, _user, extra) => {
-  if (typeof params.item === "string" && typeof extra?.token === "string") await gmRunTrapItem(params.item, extra.token);
+  const band = Number(params.band);
+  if (typeof params.item === "string" && typeof extra?.token === "string") await gmRunTrapItem(params.item, extra.token, band > 0 ? band : undefined);
 });
 
 type ExamineResult = Reveal & { dc: number };
@@ -236,7 +237,8 @@ const SCHEMAS: Record<string, { label: string, fields: ActionSchema["fields"] }>
     { path: "reveal.to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
   examine: { label: "Examine (a skill check revealing what its total meets)", fields: [{ path: "examine.skills", label: "Skills", type: "multiselect", options: { list: "skills" } },
     { path: "examine.to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
-  trap: { label: "Set off a trap", fields: [{ path: "trap.item", label: "Trap item (uuid)", type: "string" }] },
+  trap: { label: "Set off a trap", fields: [{ path: "trap.item", label: "Trap item (uuid)", type: "string" },
+    { path: "trap.band", label: "Level band", type: "select", options: trapBandOptions }] },
   sound: { label: "Play a sound", fields: [{ path: "sound.src", label: "Sound", type: "string" }, { path: "sound.volume", label: "Volume", type: "number" },
     { path: "sound.everyone", label: "Everyone hears it", type: "boolean" }] }
 };

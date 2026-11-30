@@ -186,6 +186,42 @@ export function registerDoorTests(quench: any) {
           assert.equal(actor.items.size, copies, "used from the traps actor, not copied");
         });
 
+        it("3.16 a trap set for a band uses it whoever opens the door; the config's Level band dropdown: automatic or a band, saved", async function (this: any) {
+          await testMessage("3.16", "trap band");
+          this.timeout(30000);
+          const actor = api().traps.actor();
+          const shock = actor.items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapShock0000");
+          const level = me.actor.system.details.level ?? me.actor.system.details.cr ?? 1;
+          // Set for a band other than the opener's: 11-16 (5d10) for a low-level opener, else 1-4 (1d10)
+          const [band, dice] = level <= 10 ? [11, 5] : [1, 1];
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          const door = await makeDoor({ trap: { item: shock.uuid, band } });
+          const random = CONFIG.Dice.randomUniform;
+          CONFIG.Dice.randomUniform = () => 0.999;
+          cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+          await run("open", door);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === Math.max(0, hp - dice), 8000), `the ${band} band: ${dice} lightning (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
+          CONFIG.Dice.randomUniform = random;
+          await door.sheet.render({ force: true });
+          cleanup.push(() => door.sheet.close());
+          await settle(600);
+          const select = door.sheet.element.querySelector("[name='flags.midi-qol-world.interactable.trap.band']") as HTMLSelectElement;
+          assert.ok(select, "the Level band dropdown");
+          assert.deepEqual(Array.from(select.options).map(o => o.value), ["", "1", "5", "11", "17"], "automatic and the four bands");
+          assert.equal(select.value, String(band), "showing the band it is set for");
+          select.value = "5";
+          await door.sheet.submit();
+          await settle(400);
+          assert.strictEqual(door.flags["midi-qol-world"].interactable.trap.band, 5, "a band saved as its level");
+          await door.sheet.render({ force: true });
+          await settle(400);
+          (door.sheet.element.querySelector("[name='flags.midi-qol-world.interactable.trap.band']") as HTMLSelectElement).value = "";
+          await door.sheet.submit();
+          await settle(400);
+          assert.notOk(door.flags["midi-qol-world"].interactable.trap.band, "automatic: no band");
+        });
+
         it("3.7 in combat the first door interaction is the free object interaction, the second costs the action, the third is refused", async function (this: any) {
           await testMessage("3.7", "object interaction");
           this.timeout(30000);

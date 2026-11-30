@@ -20,3 +20,10 @@ test("a trap without bands: its first usable activity; automation-only ones are 
   assert.equal(trapActivityFor(acts, creature({ level: 9 }))?.name, "Spring");
   assert.equal(trapActivityFor([{ name: "Dash (5-10)", midiProperties: { automationOnly: true } }, { name: "Spring" }], creature({ level: 7 }))?.name, "Spring");
 });
+
+test("a trap set for a band uses it whoever sets it off", () => {
+  const bands = ["Trigger (1-4)", "Trigger (5-10)", "Trigger (11-16)", "Trigger (17-20)"].map(name => ({ name }));
+  assert.equal(trapActivityFor(bands, { system: { details: { level: 3 } } }, 11)?.name, "Trigger (11-16)");
+  assert.equal(trapActivityFor(bands, { system: { details: { level: 18 } } }, 5)?.name, "Trigger (5-10)");
+  assert.equal(trapActivityFor(bands, { system: { details: { level: 7 } } }, undefined)?.name, "Trigger (5-10)", "unset: the creature's level");
+});

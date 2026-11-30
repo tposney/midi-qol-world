@@ -56,10 +56,14 @@ function levelOf(actor: { system?: unknown } | null | undefined): number {
   return Number(details?.level ?? details?.cr ?? 1) || 1;
 }
 
-/** The activity for the creature that set the trap off: the one whose band ("(5-10)") holds its level, else the first usable */
-export function trapActivityFor<T extends { name?: string, midiProperties?: { automationOnly?: boolean } }>(activities: readonly T[], actor: { system?: unknown } | null | undefined): T | undefined {
+/** The levels a trap can be set for (the start of each band), its own bands' or these */
+export const TRAP_BANDS = [1, 5, 11, 17] as const;
+
+/** The trap's activity: the one whose band ("(5-10)") holds the level it is set for, else the level of the creature that
+ * set it off; else the first usable */
+export function trapActivityFor<T extends { name?: string, midiProperties?: { automationOnly?: boolean } }>(activities: readonly T[], actor: { system?: unknown } | null | undefined, setFor?: number): T | undefined {
   const usable = activities.filter(a => !a.midiProperties?.automationOnly);
-  const level = levelOf(actor);
+  const level = typeof setFor === "number" && Number.isFinite(setFor) && setFor > 0 ? setFor : levelOf(actor);
   const banded = usable.find(a => {
     const match = a.name?.match(/\((\d+)\s*[-–]\s*(\d+)\)/);
     return !!match && level >= Number(match[1]) && level <= Number(match[2]);
