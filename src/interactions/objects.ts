@@ -4,6 +4,7 @@ import { asGM, registerGMHandler } from "../socket.js";
 import { lockableFor, lockableOf, updateLockable } from "./locks.js";
 import { isWorldTargetable, tileBox, worldTarget, type WorldTarget } from "./worldTarget.js";
 import { partOf, partPath } from "./record.js";
+import { LOCK_EVENTS, runObjectEvent } from "./behaviour.js";
 
 /*
  * M9 stage 1b (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 3e A, decided 2026-11-29): attacking
@@ -237,8 +238,10 @@ async function drawn(token: TokenDocument.Implementation) {
 }
 
 /** The object at 0 HP: a lock holder opens with its lock broken, "destroy" deletes it (on the active GM) */
-async function breakObject(doc: WorldTarget, profile: ObjectProfile) {
+async function breakObject(doc: WorldTarget, profile: ObjectProfile, standIn?: Actor.Implementation | null) {
   const onZero = profile.onZero ?? "open";
+  // Its rules first (a destroyed object's are gone after): the object's own stand-in is the creature it is about
+  if (standIn) await runObjectEvent(LOCK_EVENTS.broken, doc as unknown as Parameters<typeof runObjectEvent>[1], standIn, { onZero });
   if (onZero === "destroy") await doc.delete();
   else if (onZero === "open") {
     const prefix = lockableOf(doc);
@@ -260,8 +263,9 @@ async function onStandInHp(token: TokenDocument.Implementation) {
   if (doc.parent && !doc.parent.getEmbeddedCollection(doc.documentName).has(doc.id!)) return;
   await (doc as unknown as { update(changes: object): Promise<unknown> }).update({ [partPath("object", "hp.value")]: Math.max(0, hp) });
   if (hp <= 0) {
+    const actor = token.actor;
     await token.delete();
-    await breakObject(doc, profile);
+    await breakObject(doc, profile, actor);
   }
 }
 

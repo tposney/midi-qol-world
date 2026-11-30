@@ -3,6 +3,7 @@ import { MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
 import { ensureTrapActor } from "./traps.js";
+import { LOCK_EVENTS, runObjectEvent } from "./behaviour.js";
 import { trapActivityFor } from "../logic.js";
 
 /*
@@ -175,6 +176,7 @@ export async function triggerTrap(prefix: string, target: InteractionTarget, tok
   if (!def || !trap || trap.disarmed) return;
   await whisperNotes(trap, "notesTriggered", token?.name ?? "");
   if (!trap.resets) await updateLockable(prefix, target, { [TRAP("disarmed")]: true });
+  if (token?.actor) await runObjectEvent(LOCK_EVENTS.trapTriggered, target as unknown as Parameters<typeof runObjectEvent>[1], token.actor, { by: token.uuid });
   if (trap.item && token?.uuid) {
     if (game.user?.isGM) await gmRunTrapItem(trap.item, token.uuid);
     else await asGM("runTrapItem", { itemUuid: trap.item, tokenUuid: token.uuid });
@@ -239,6 +241,28 @@ const ICONS: Record<LockAction, string> = {
   pick: "fa-solid fa-unlock-keyhole", force: "fa-solid fa-hammer", findTrap: "fa-solid fa-magnifying-glass", disarm: "fa-solid fa-screwdriver-wrench"
 };
 
+type Snapshot = { state: LockState, broken: boolean, found: boolean, disarmed: boolean };
+const snapshot = (def: LockableDefinition, target: InteractionTarget, disposition: number): Snapshot => {
+  const data = lockData(def, target);
+  return { state: lockState(def, target), broken: !!data.broken, found: !!data.trap?.found?.includes(disposition), disarmed: !!data.trap?.disarmed };
+};
+
+/** What a lock action did, as the holder's events: its new state, a pick or force that worked, a trap found or disarmed */
+async function raiseLockEvents(action: string, before: Snapshot, after: Snapshot, target: InteractionTarget, subject: TokenDocument.Implementation) {
+  const events: string[] = [];
+  if (after.state !== before.state) {
+    if (action === "pick") events.push(LOCK_EVENTS.picked);
+    if (action === "force") events.push(LOCK_EVENTS.forced);
+    events.push(after.state === "open" ? LOCK_EVENTS.opened : after.state === "locked" ? LOCK_EVENTS.locked : before.state === "locked" ? LOCK_EVENTS.unlocked : LOCK_EVENTS.closed);
+    // Unlocked and opened at once (a force, a key opening it): both
+    if (before.state === "locked" && after.state === "open") events.push(LOCK_EVENTS.unlocked);
+  }
+  if (after.found && !before.found) events.push(LOCK_EVENTS.trapFound);
+  if (after.disarmed && !before.disarmed && action === "disarm") events.push(LOCK_EVENTS.trapDisarmed);
+  const doc = target as unknown as Parameters<typeof runObjectEvent>[1];
+  for (const event of events) await runObjectEvent(event, doc, subject.actor, { by: subject.uuid, action, from: before.state, to: after.state });
+}
+
 /** A lockable kind: its interactions and its Search contributor. Returns its unregistration */
 export function registerLockable(prefix: string, def: LockableDefinition): () => void {
   lockables.set(prefix, def);
@@ -258,15 +282,24 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
     ids.push(`${prefix}.${id}`);
     const tracked = isTried(id);
     const actorId = (c: InteractionContext) => c.subject.actor?.uuid ?? "";
+    // The holder's events for what the action did (its lock state and trap before and after), for the creature that did it
+    const run = definition.run;
+    const withEvents = run ? async (c: InteractionContext) => {
+      const before = snapshot(def, c.target!, c.subject.disposition);
+      const result = await run(c);
+      if (result !== false && def.holds(c.target)) await raiseLockEvents(id, before, snapshot(def, c.target!, c.subject.disposition), c.target!, c.subject);
+      return result;
+    } : undefined;
     MidiQOL.interactions.register(`${prefix}.${id}`, {
       label: textKey(def, id), icon: ICONS[id], targets: def.kind, range: 5, priority: base - LOCK_ACTIONS.indexOf(id), ...definition,
+      ...(withEvents ? { run: withEvents } : {}),
       relevant: c => enabledFor(def) && def.holds(c.target) && definition.relevant(c),
       // One attempt (the rule): refused once tried; every attempt that was rolled is recorded on the holder
       ...(tracked ? {
         available: c => oneAttempt() && data(c).tried?.[id]?.includes(actorId(c)) ? say(lockKey("tried")) : definition.available?.(c),
         run: async c => {
           const before = data(c).tried?.[id] ?? [];
-          const result = await definition.run?.(c);
+          const result = await withEvents?.(c);
           if (result !== false && actorId(c) && !before.includes(actorId(c)) && def.holds(c.target)) await update(c, { [LOCK(`tried.${id}`)]: [...before, actorId(c)] });
           return result;
         }

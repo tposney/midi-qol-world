@@ -21,6 +21,12 @@ export const STATE_EVENT = "object.state";
 /** A region's events, raised by its "Run its rules" behaviour for the creature whose token it is */
 export const REGION_EVENTS = { entered: "object.entered", left: "object.left", turnStart: "object.turnStart", turnEnd: "object.turnEnd" } as const;
 export const RULES_BEHAVIOR = `${MODULE_ID}.rules`;
+/** A lock holder's events (a door, a chest...), raised by the lock model for the creature that did it; broken by an attacked object's */
+export const LOCK_EVENTS = {
+  opened: "object.opened", closed: "object.closed", locked: "object.locked", unlocked: "object.unlocked",
+  picked: "object.picked", forced: "object.forced", trapFound: "object.trapFound", trapTriggered: "object.trapTriggered",
+  trapDisarmed: "object.trapDisarmed", broken: "object.broken"
+} as const;
 const USE_INTERACTION = `${MODULE_ID}.object.use`;
 
 type Entry = { id: string, on: string | string[], label?: string, description?: string, takes?: string, do: unknown[], [key: string]: unknown };
@@ -361,8 +367,8 @@ const isObjectDocument = (doc: unknown) => doc instanceof foundry.abstract.Docum
 
 export function registerObjectBehaviour() {
   MidiQOL.entries.registerHome(`${MODULE_ID}.objects`, { claims: isObjectDocument, path: partPath("entries") });
-  for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"], [REGION_EVENTS.entered, "entered"], [REGION_EVENTS.left, "left"],
-    [REGION_EVENTS.turnStart, "turnStart"], [REGION_EVENTS.turnEnd, "turnEnd"]] as const)
+  for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"], ...Object.entries(REGION_EVENTS).map(([k, v]) => [v, k] as const),
+    ...Object.entries(LOCK_EVENTS).map(([k, v]) => [v, k] as const)] as const)
     MidiQOL.entries.registerEvent(id, { label: `${MODULE_ID}.Object.Event.${key}`, collect: collectFor(id),
       wording: { label: `${MODULE_ID}.Object.Event.${key}`, group: "object", only: "object" } });
   for (const key of ["objectState", "show", "door", "texture", "reveal"])

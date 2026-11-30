@@ -7,7 +7,7 @@
  * the config is saved as data, and invalid JSON is refused; examine reveals each result its roll meets (a focal point);
  * a check on an object is the creature's, its then or else run on the result.
  */
-import { MOD, api, testMessage, actor1Name, getToken, waitFor } from '../helpers.js';
+import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting } from '../helpers.js';
 
 export function registerObjectRuleTests(quench: any) {
   quench.registerBatch(
@@ -236,6 +236,45 @@ export function registerObjectRuleTests(quench: any) {
             assert.notEqual(game.i18n!.localize(r.label), r.label, `${r.id} has its name`);
             assert.notEqual(game.i18n!.localize(r.hint), r.hint, `${r.id} has its hint`);
           }
+        });
+
+        it("7.11 a door's rules at its lock events: unlocked with the key, opened, closed; its trap going off; each run for the creature that did it", async function (this: any) {
+          await testMessage("7.11", "lock events");
+          this.timeout(40000);
+          cleanup.push(await withSetting("doors", true));
+          const cs = MQ().configSettings();
+          const objectInteractions = cs.objectInteractions;
+          cs.objectInteractions = false;
+          cleanup.push(() => { cs.objectInteractions = objectInteractions; });
+          const g = canvas!.grid!.size;
+          const x = me._source.x, y = me._source.y;
+          const light = await make("AmbientLight", { x: x - g, y: y + g / 2, hidden: true, config: { bright: 10, dim: 20 } });
+          const [trapItem] = await Item.createDocuments([{ name: "W7 door trap", type: "feat", system: { activities: { w7trapdamage0000: { _id: "w7trapdamage0000", type: "damage",
+            activation: { type: "special" }, damage: { parts: [{ custom: { enabled: true, formula: "3" }, types: ["fire"] }] } } } } }] as any);
+          cleanup.push(() => (trapItem as any).delete());
+          const say = (text: string) => ({ reveal: { text, to: "self" } });
+          const rules = [
+            { id: "u", on: "object.unlocked", do: [say("W7 unlocked")] },
+            { id: "o", on: "object.opened", do: [{ show: { documents: [light.uuid], hidden: false } }, say("W7 opened")] },
+            { id: "c", on: "object.closed", do: [{ show: { documents: [light.uuid], hidden: true } }] },
+            { id: "t", on: "object.trapTriggered", do: [say("W7 sprung")] }
+          ];
+          const door = await make("Wall", { c: [x, y - g, x, y], door: CONST.WALL_DOOR_TYPES.DOOR, ds: CONST.WALL_DOOR_STATES.LOCKED,
+            flags: { [MOD]: { interactable: { lock: { key: "W7 iron key" }, trap: { item: (trapItem as any).uuid, resets: true }, entries: rules } } } });
+          const [key] = await me.actor.createEmbeddedDocuments("Item", [{ name: "W7 Iron Key", type: "loot" }]);
+          cleanup.push(() => key.delete());
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          const before = new Set(game.messages!.map((m: any) => m.id));
+          const said = () => game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string).join(" ");
+          const run = (id: string) => MQ().interactions.run(`midi-qol-world.door.${id}`, me, door);
+          assert.isTrue((await run("unlock")).done, "unlocked");
+          assert.ok(await waitFor(() => said().includes("W7 unlocked"), 5000), "the unlocked rule");
+          await run("open");
+          assert.ok(await waitFor(() => said().includes("W7 opened") && light.hidden === false, 5000), "the opened rule: the light shown");
+          assert.ok(await waitFor(() => said().includes("W7 sprung"), 6000), "the trap went off on opening: its rule");
+          await run("close");
+          assert.ok(await waitFor(() => light.hidden === true, 5000), "the closed rule: the light hidden");
         });
       });
     },
