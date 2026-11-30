@@ -7,7 +7,7 @@
  * the config is saved as data, and invalid JSON is refused; examine reveals each result its roll meets (a focal point);
  * a check on an object is the creature's, its then or else run on the result.
  */
-import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting, player2, playerDo } from '../helpers.js';
+import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting, player2, playerDo, settingsFor } from '../helpers.js';
 
 export function registerObjectRuleTests(quench: any) {
   quench.registerBatch(
@@ -80,10 +80,10 @@ export function registerObjectRuleTests(quench: any) {
           const records = tile.getFlag("midi-qol", "entryLimits") ?? [];
           assert.deepEqual(records.map((r: any) => [r.stamp, r.count]), [["total", 2]], "counted on the lever");
           assert.notOk((me.actor.getFlag("midi-qol", "entryLimits") ?? []).some((r: any) => String(r.key).startsWith(tile.uuid)), "not on the creature");
-          await tile.sheet.render({ force: true });
-          cleanup.push(() => tile.sheet.close());
+          await settingsFor(tile).render({ force: true });
+          cleanup.push(() => settingsFor(tile).close());
           await new Promise(r => setTimeout(r, 600));
-          const rules = tile.sheet.element.querySelector("[data-midi-world-rules]") as HTMLElement;
+          const rules = settingsFor(tile).element.querySelector("[data-midi-world-rules]") as HTMLElement;
           assert.include(rules.textContent, "Pull the lever 2", "the config shows the count");
           const reset = Array.from(rules.querySelectorAll("button")).find((b: any) => b.textContent.includes("Reset")) as HTMLButtonElement;
           reset.click();
@@ -226,10 +226,10 @@ export function registerObjectRuleTests(quench: any) {
           await api().behaviour.add(note, "toggle");
           await closeEditors(note);
           assert.equal(api().behaviour.entries(note)[0].label, game.i18n!.format(`${MOD}.Behaviour.verb.useNamed`, { name: "the rusty lever" }), "named from its text");
-          await tile.sheet.render({ force: true });
-          cleanup.push(() => tile.sheet.close());
-          assert.ok(await waitFor(() => tile.sheet.element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the picker");
-          const options = [...tile.sheet.element.querySelectorAll("[data-midi-world-behaviours] option")].map((o: any) => o.value);
+          await settingsFor(tile).render({ force: true });
+          cleanup.push(() => settingsFor(tile).close());
+          assert.ok(await waitFor(() => settingsFor(tile).element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the picker");
+          const options = [...settingsFor(tile).element.querySelectorAll("[data-midi-world-behaviours] option")].map((o: any) => o.value);
           assert.sameMembers(options, ["toggle", "doorFollows", "showFollows", "examine", "read"], "a tile's (not the region trap)");
         });
 
@@ -239,10 +239,10 @@ export function registerObjectRuleTests(quench: any) {
           const x = me._source.x - 3 * canvas!.grid!.size;
           const wall = await make("Wall", { c: [x, me._source.y, x, me._source.y + canvas!.grid!.size], door: 1,
             flags: { [MOD]: { interactable: { entries: [{ id: "burn", on: "hit", do: [{ damage: "2d6", type: "fire", to: "attacker" }] }] } } } });
-          await wall.sheet.render({ force: true });
-          cleanup.push(() => wall.sheet.close());
-          assert.ok(await waitFor(() => !!wall.sheet.element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the Rules part");
-          const part = wall.sheet.element.querySelector("[data-midi-world-rules]");
+          await settingsFor(wall).render({ force: true });
+          cleanup.push(() => settingsFor(wall).close());
+          assert.ok(await waitFor(() => !!settingsFor(wall).element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the Rules part");
+          const part = settingsFor(wall).element.querySelector("[data-midi-world-rules]");
           const words = [...part.querySelectorAll("li")].map((li: any) => li.textContent);
           assert.lengthOf(words, 1, "one rule");
           assert.include(words[0], game.i18n!.localize("midi-qol.Creature.object.sentence"), words[0]);

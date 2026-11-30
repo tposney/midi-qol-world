@@ -1,4 +1,4 @@
-import { MOD, api, doc, globals, openApp, testMessage, until, wait } from '../helpers.js';
+import { MOD, api, doc, globals, openApp, testMessage, until, wait, settingsFor } from '../helpers.js';
 
 const PREFIX = 'World 2 ';
 const PICK_UP = 'midi-qol-world.pickUp';
@@ -138,7 +138,7 @@ export function registerGroundTests(quench: any) {
                 assert.ok(await until(() => !game.items.get(placed.id)), 'its item deleted with it');
             });
 
-            it('2.5 a container\'s item sheet has its lock and trap parts in the details tab (GM)', async function (this: any) {
+            it('2.5 a container\'s item sheet has the Midi QOL settings button in its details tab, opening its lock and trap parts (GM)', async function (this: any) {
                 await testMessage('2.5', 'container sheet');
                 this.timeout(20000);
                 const box = await chest({ lockDC: 12 });
@@ -148,10 +148,14 @@ export function registerGroundTests(quench: any) {
                 box.sheet.changeTab?.('details', 'primary');
                 await wait(300);
                 const details = box.sheet.element.querySelector(".tab[data-tab='details']");
-                const lock = details?.querySelector(`[data-midi-lock='${LOCK}']`);
-                assert.ok(lock, 'the lock part');
+                const button = details?.querySelector('[data-midi-object-settings] button');
+                assert.ok(button, 'the Midi QOL settings button in the details tab');
+                button.click();
+                cleanup.push(() => settingsFor(box).close());
+                assert.ok(await until(() => settingsFor(box).element?.querySelector(`[data-midi-lock='${LOCK}']`)), 'its settings open');
+                const lock = settingsFor(box).element.querySelector(`[data-midi-lock='${LOCK}']`);
                 assert.equal(lock.querySelector("[name='flags.midi-qol-world.interactable.lock.lockDC']")?.value, '12');
-                assert.ok(details.querySelector(`[data-midi-trap='${LOCK}']`), 'the trap part');
+                assert.ok(settingsFor(box).element.querySelector(`[data-midi-trap='${LOCK}']`), 'the trap part');
             });
 
             it('2.6 dropping a shield: offered for an equipped shield; it goes on the ground in the creature\'s space (an Item Piles pile, or the module\'s ground item without Item Piles\' dropping) and out of its inventory; Utilize, or the object interaction with the house rule', async function (this: any) {

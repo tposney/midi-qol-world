@@ -76,13 +76,9 @@ const hiddenPlaceables: SearchablesContributor = {
   }
 };
 
-/** A placeable's find DC and skills in its config (midi's Interactions section, the Hidden part), for the GM */
-function onRenderPlaceableConfig(app: { document?: Placeable }, html: HTMLElement) {
-  const doc = app.document;
-  if (!doc || !game.user?.isGM || !interactionsOn() || html.querySelector("[data-midi-search]")) return;
-  const { form: configForm, row: compactRow, number: numberInput, status: statusLine, addPart: addConfigPart, parts: CONFIG_PARTS } = MidiQOL.interactions.config;
-  const form = configForm(html);
-  if (!form) return;
+/** A placeable's find DC and skills (its Midi QOL settings' Hidden tab) */
+function searchPart(doc: Placeable) {
+  const { row: compactRow, number: numberInput, status: statusLine } = MidiQOL.interactions.config;
   const flag = searchFlag(doc) ?? {};
   const fieldset = document.createElement("fieldset");
   fieldset.dataset.midiSearch = "true";
@@ -92,21 +88,21 @@ function onRenderPlaceableConfig(app: { document?: Placeable }, html: HTMLElemen
     foundry.applications.fields.createFormGroup({ label: say("Search.Field.skills"), hint: say("Search.Field.skillsHint"), input: skills }));
   const found = flag.found ?? [];
   if (found.length) fieldset.append(statusLine(say("Search.Field.foundBy", { sides: found.map(dispositionLabel).join(", ") })));
-  addConfigPart(form, CONFIG_PARTS.search, { fieldset, label: say("Search.Field.toggle"), hint: say("Search.Field.dcHint"), on: typeof flag.dc === "number" });
-  // A creature's token has no access part (midi never asks for a creature's)
-  if (!(doc instanceof TokenDocument)) accessPart(form, doc);
+  return { fieldset, label: say("Search.Field.toggle"), hint: say("Search.Field.dcHint"), on: typeof flag.dc === "number" };
 }
 
+const PLACEABLE_TYPES = ["Token", "Tile", "Wall", "Drawing", "Note", "AmbientLight", "AmbientSound", "Region", "MeasuredTemplate"];
+
 /** Who may use it and from how far (the record's access part), beside Hidden */
-function accessPart(form: HTMLElement, doc: Placeable) {
-  const { row: compactRow, number: numberInput, check: checkInput, addPart: addConfigPart, parts: CONFIG_PARTS } = MidiQOL.interactions.config;
+function accessPart(doc: Placeable) {
+  const { row: compactRow, number: numberInput, check: checkInput } = MidiQOL.interactions.config;
   const access = accessOf(doc) ?? {};
   const fieldset = document.createElement("fieldset");
   fieldset.dataset.midiAccess = "true";
   const core = (key: string) => game.i18n?.localize(key) ?? key;
   fieldset.append(compactRow(say("Access.toggle"), [core("SCENE.AccessibilityGM"), checkInput(partPath("access", "gmOnly"), access.gmOnly)],
     [`${core("TOKEN.DetectionRange")} (${core("DND5E.DistFtAbbr")})`, numberInput(partPath("access", "range"), access.range)]));
-  addConfigPart(form, CONFIG_PARTS.access, { fieldset, label: say("Access.toggle"), hint: say("Access.hint"), on: !!access.gmOnly || typeof access.range === "number" });
+  return { fieldset, label: say("Access.toggle"), hint: say("Access.hint"), on: !!access.gmOnly || typeof access.range === "number" };
 }
 
 const dispositionLabel = (disposition: number) => {
@@ -125,5 +121,10 @@ export function registerHidden() {
   MidiQOL.services.register("interactionAccess", `${MODULE_ID}.record`, { access: (target: InteractionTarget) => accessOf(target) }, { label: "Midi QOL World: the object's access part" });
   MidiQOL.services.register("searchables", `${MODULE_ID}.hiddenPlaceables`, hiddenPlaceables, { label: "Midi QOL World: hidden placeables with a find DC" });
   registerGMHandler("revealSearchFind", gmRevealSearchFind);
-  Hooks.on("renderPlaceableConfig", (app, html) => onRenderPlaceableConfig(app as never, html as HTMLElement));
+  // Hidden (any placeable) and Access (not a creature's token: midi never asks for a creature's) in its Midi QOL settings
+  const { registerPart, parts: ORDER } = MidiQOL.interactions.config;
+  const placeable = (doc: unknown): doc is Placeable => !!game.user?.isGM && interactionsOn() && doc instanceof foundry.abstract.Document
+    && (doc as { parent?: unknown }).parent instanceof Scene && PLACEABLE_TYPES.includes((doc as { documentName: string }).documentName);
+  registerPart(`${MODULE_ID}.search`, { order: ORDER.search, applies: placeable, build: doc => searchPart(doc as Placeable) });
+  registerPart(`${MODULE_ID}.access`, { order: ORDER.access, applies: doc => placeable(doc) && !(doc instanceof TokenDocument), build: doc => accessPart(doc as Placeable) });
 }

@@ -8,7 +8,7 @@
  * immunities; the HP is written back to the profile; at 0 HP the door opens with its lock broken and the stand-in goes;
  * a stand-in no user's world target holds is removed. actor1's test weapon: +20 to hit, 5 bludgeoning, dice 0.5.
  */
-import { MOD, api, testMessage, actor1Name, getToken, createOrdered, waitFor, completeItemUseNoFumble } from '../helpers.js';
+import { MOD, api, testMessage, actor1Name, getToken, createOrdered, waitFor, completeItemUseNoFumble, settingsFor } from '../helpers.js';
 
 export function registerObjectAttackTests(quench: any) {
   quench.registerBatch(
@@ -213,10 +213,10 @@ export function registerObjectAttackTests(quench: any) {
           const custom = await door({ material: "custom", ac: 12, hp: { max: 9 } });
           assert.equal(api().objects.profile(custom).ac, 12);
           assert.equal(api().objects.profile(custom).hp.max, 9);
-          await iron.sheet.render({ force: true });
-          cleanup.push(() => iron.sheet.close());
+          await settingsFor(iron).render({ force: true });
+          cleanup.push(() => settingsFor(iron).close());
           await settle(600);
-          const fieldset = iron.sheet.element.querySelector("[data-midi-object]");
+          const fieldset = settingsFor(iron).element.querySelector("[data-midi-object]");
           assert.equal(fieldset.querySelector("[name='flags.midi-qol-world.interactable.object.material']").value, "iron");
           assert.isTrue(fieldset.querySelector("[name='flags.midi-qol-world.interactable.object.ac']").closest(".form-group").hidden, "custom fields hidden");
         });
@@ -248,17 +248,17 @@ export function registerObjectAttackTests(quench: any) {
           await testMessage("5.6", "object config fields");
           this.timeout(20000);
           const wall = await door({ ac: 17, dt: 5 });
-          await wall.sheet.render({ force: true });
-          cleanup.push(() => wall.sheet.close());
+          await settingsFor(wall).render({ force: true });
+          cleanup.push(() => settingsFor(wall).close());
           await settle(600);
-          const fieldset = wall.sheet.element.querySelector("[data-midi-object]");
+          const fieldset = settingsFor(wall).element.querySelector("[data-midi-object]");
           assert.ok(fieldset, "the fieldset");
           assert.equal(fieldset.querySelector("[name='flags.midi-qol-world.interactable.object.ac']").value, "17");
           assert.equal(fieldset.querySelector("[name='flags.midi-qol-world.interactable.object.dt']").value, "5");
           fieldset.querySelector("[name='flags.midi-qol-world.interactable.object.hp.max']").value = "27";
           fieldset.querySelector("[name='flags.midi-qol-world.interactable.object.dm.amount']").value = "-2";
           fieldset.querySelector("[name='flags.midi-qol-world.interactable.object.dm.types']").value = ["bludgeoning"];
-          await wall.sheet.submit();
+          await settingsFor(wall).submit();
           await settle(400);
           const profile = api().objects.profile(wall);
           assert.equal(profile.hp.max, 27, "saved");

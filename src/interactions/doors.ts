@@ -83,18 +83,10 @@ export function registerDoorInteractions() {
   });
   Hooks.on("updateWall", (wall, changes, options, userId) => onUpdateWall(wall, changes as never, options as never, userId));
   Hooks.on("preUpdateWall", (wall, changes, options) => onPreUpdateWall(wall, changes as never, options as never));
-  Hooks.on("renderWallConfig", (app, html) => onRenderWallConfig(app as never, html as HTMLElement));
+  // The door's lock and trap: tabs in its Midi QOL settings
+  const { registerPart, parts: ORDER } = MidiQOL.interactions.config;
+  const applies = (doc: unknown) => !!game.user?.isGM && enabled() && doc instanceof WallDocument && isDoor(doc);
+  registerPart(`${DOOR_LOCK}.lock`, { order: ORDER.lock, applies, build: doc => lockConfigParts(DOOR_LOCK, doc)?.lock });
+  registerPart(`${DOOR_LOCK}.trap`, { order: ORDER.trap, applies, build: doc => lockConfigParts(DOOR_LOCK, doc)?.trap });
 }
 
-/** The door's lock and trap fields in the wall's config (midi's Interactions section), saved with its form */
-function onRenderWallConfig(app: { document?: WallDocument.Implementation }, html: HTMLElement) {
-  const wall = app.document;
-  if (!enabled() || !wall || !isDoor(wall)) return;
-  const { form: configForm, addPart: addConfigPart, parts: CONFIG_PARTS } = MidiQOL.interactions.config;
-  const form = configForm(html);
-  if (!form || form.querySelector(`[data-midi-lock="${DOOR_LOCK}"]`)) return;
-  const parts = lockConfigParts(DOOR_LOCK, wall);
-  if (!parts) return;
-  addConfigPart(form, CONFIG_PARTS.lock, parts.lock);
-  addConfigPart(form, CONFIG_PARTS.trap, parts.trap);
-}

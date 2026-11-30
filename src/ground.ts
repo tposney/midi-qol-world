@@ -118,19 +118,6 @@ export function onDropCanvasData(canvas: foundry.canvas.Canvas, data: DropData, 
   return false;
 }
 
-/** The container's lock and trap fields on its item sheet (the details tab), for the GM */
-function onRenderItemSheet(app: { document?: Item.Implementation }, html: HTMLElement) {
-  const item = app.document;
-  if (!game.user.isGM || (item?.type as string) !== "container" || html.querySelector?.("[data-midi-lock]")) return;
-  const parts = lockConfigParts(CONTAINER_LOCK, item);
-  const form = html.matches?.("form") ? html : html.querySelector?.("form") ?? html;
-  const within = html.querySelector?.<HTMLElement>(".tab[data-tab='details']");
-  if (!parts || !within) return;
-  const { addPart, parts: order } = MidiQOL.interactions.config;
-  addPart(form, order.lock, parts.lock, { within });
-  addPart(form, order.trap, parts.trap, { within });
-}
-
 /** Cleanup (the active GM): a ground tile deleted takes its item (and contents) with it, and the other way round */
 async function onDeleteTile(tile: TileDocument.Implementation, options?: DeleteOptions) {
   if (!game.users.activeGM?.isSelf || !isGround(tile) || options?.[MODULE_ID]?.moved) return;
@@ -178,7 +165,11 @@ export function registerGround() {
   registerGMHandler("pickUp", function (this: SocketContext, data: PickUpRequest) { return pickUp(data, requester(this)); });
   registerGMHandler("takeFrom", function (this: SocketContext, data: TakeFromRequest) { return takeFrom(data, requester(this)); });
   Hooks.on("dropCanvasData", (canvas, data) => onDropCanvasData(canvas, data));
-  Hooks.on("renderItemSheet5e", onRenderItemSheet);
+  // A container's lock and trap: tabs in its Midi QOL settings
+  const { registerPart, parts: ORDER } = MidiQOL.interactions.config;
+  const applies = (doc: unknown) => !!game.user?.isGM && doc instanceof Item && (doc.type as string) === "container";
+  registerPart(`${CONTAINER_LOCK}.lock`, { order: ORDER.lock, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.lock });
+  registerPart(`${CONTAINER_LOCK}.trap`, { order: ORDER.trap, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.trap });
   Hooks.on("deleteTile", (tile, options) => onDeleteTile(tile, options as DeleteOptions));
   Hooks.on("deleteItem", onDeleteItem);
 }

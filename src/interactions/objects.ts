@@ -284,12 +284,8 @@ export function sweepStandIns(delay = 500) {
 }
 
 /** The object profile's fields in a wall's or tile's config (GM): empty AC or HP, impervious */
-function onRenderObjectConfig(app: { document?: WorldTarget }, html: HTMLElement) {
-  const doc = app.document;
-  if (!doc || !game.user?.isGM || !interactionsOn() || html.querySelector("[data-midi-object]")) return;
-  const { form: configForm, row: compactRow, number: numberInput, status: statusLine, addPart: addConfigPart, parts: CONFIG_PARTS } = MidiQOL.interactions.config;
-  const form = configForm(html);
-  if (!form) return;
+function objectPart(doc: WorldTarget) {
+  const { row: compactRow, number: numberInput, status: statusLine } = MidiQOL.interactions.config;
   const own = storedProfile(doc) ?? {};
   const fields = foundry.applications.fields;
   const say = (key: string, data?: Record<string, string>) => (data ? game.i18n?.format(`${MODULE_ID}.Objects.Field.${key}`, data) : game.i18n?.localize(`${MODULE_ID}.Objects.Field.${key}`)) ?? key;
@@ -342,7 +338,7 @@ function onRenderObjectConfig(app: { document?: WorldTarget }, html: HTMLElement
       { label: say("repair"), onClick: () => (doc as unknown as { update(c: object): Promise<unknown> }).update({ [name("hp.value")]: null }) }));
   }
   const on = !!own.material || typeof own.ac === "number" || typeof own.hp?.max === "number";
-  addConfigPart(form, CONFIG_PARTS.object, { fieldset, label: say("toggle"), hint: say("hint"), on });
+  return { fieldset, label: say("toggle"), hint: say("hint"), on };
 }
 
 export function setupObjects() {
@@ -352,8 +348,9 @@ export function setupObjects() {
   };
   MidiQOL.services.register("objectTargets", `${MODULE_ID}.objects`, provider, { label: "Midi QOL World: attackable objects" });
   registerGMHandler("objectStandIn", (data: { uuid: string, from?: { x: number, y: number } }) => gmObjectStandIn(data.uuid, data.from));
-  for (const hook of ["renderWallConfig", "renderTileConfig"] as const)
-    Hooks.on(hook, (app: unknown, html: unknown) => onRenderObjectConfig(app as never, html as HTMLElement));
+  // Breakable: a tab in a wall's or tile's Midi QOL settings
+  MidiQOL.interactions.config.registerPart(`${MODULE_ID}.object`, { order: MidiQOL.interactions.config.parts.object,
+    applies: doc => !!game.user?.isGM && interactionsOn() && (doc instanceof WallDocument || doc instanceof TileDocument), build: doc => objectPart(doc as WorldTarget) });
   const onActor = (actor: Actor.Implementation, changes: object) => {
     if (!game.user?.isActiveGM || !actor.isToken || !foundry.utils.hasProperty(changes, "system.attributes.hp")) return;
     const token = actor.token as TokenDocument.Implementation | null;

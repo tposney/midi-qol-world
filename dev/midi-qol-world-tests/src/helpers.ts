@@ -83,3 +83,7 @@ export async function playerDo(action: string, args: Record<string, unknown> = {
   if (done.error) throw new Error(`Player2's client: ${done.error}`);
   return done.result;
 }
+
+/** A document's Midi QOL settings window (midi's ObjectSettings): the open one, else opened */
+export const settingsFor = (doc: any): any =>
+  globals().foundry.applications.instances.get(`midi-qol-object-settings-${doc.uuid.replace(/\./g, "-")}`) ?? globals().MidiQOL.interactions.config.open(doc);

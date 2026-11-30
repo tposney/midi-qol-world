@@ -7,7 +7,7 @@
  * access; the canvas controls. actor1 starts 5 ft from Orc2, 20 ft from Orc1. Dice fixed with CONFIG.Dice.randomUniform;
  * rolls fast-forwarded.
  */
-import { api, testMessage, actor1Name, target1Name, target2Name, getToken, waitFor, createOrdered } from '../helpers.js';
+import { api, testMessage, actor1Name, target1Name, target2Name, getToken, waitFor, createOrdered, settingsFor } from '../helpers.js';
 
 export function registerHiddenTests(quench: any) {
   quench.registerBatch(
@@ -170,18 +170,18 @@ export function registerHiddenTests(quench: any) {
           const p = centre(me);
           const [tile] = await create("Tile", [{ x: p.x + 50, y: p.y + 50, width: 50, height: 50, hidden: true, texture: { src: "icons/svg/chest.svg" },
             flags: { "midi-qol-world": { interactable: { search: { dc: 12, skills: ["ins"] } } } } }]);
-          await tile.sheet.render({ force: true });
-          cleanup.push(() => tile.sheet.close());
+          await settingsFor(tile).render({ force: true });
+          cleanup.push(() => settingsFor(tile).close());
           await settle(600);
-          const fieldset = tile.sheet.element.querySelector("[data-midi-search]");
+          const fieldset = settingsFor(tile).element.querySelector("[data-midi-search]");
           assert.ok(fieldset, "the fieldset");
           const dc = fieldset.querySelector("[name='flags.midi-qol-world.interactable.search.dc']");
           assert.equal(dc.value, "12");
           assert.deepEqual([...fieldset.querySelector("multi-select").value], ["ins"]);
           assert.isFalse(fieldset.hidden, "shown: the Hidden toggle on");
-          assert.isTrue(tile.sheet.element.querySelector("[data-midi-part-toggle='10']").checked);
+          assert.isTrue(settingsFor(tile).element.querySelector("[data-midi-part-toggle='10']").checked);
           dc.value = "15";
-          await tile.sheet.submit();
+          await settingsFor(tile).submit();
           await settle(400);
           assert.equal(tile.flags["midi-qol-world"].interactable.search.dc, 15, "saved");
           assert.deepEqual(tile.flags["midi-qol-world"].interactable.search.skills, ["ins"], "skills kept");
@@ -206,17 +206,17 @@ export function registerHiddenTests(quench: any) {
           await tile.update({ "flags.midi-qol-world.interactable.access.range": 30 });
           assert.notOk(open()?.reason, `the object's range lets it be used from 20 ft (${open()?.reason})`);
           assert.deepEqual(MQ().interactions.reach.rule("testW6.box.open"), { range: 5, sight: false }, "the interaction's own rule is unchanged");
-          await tile.sheet.render({ force: true });
-          cleanup.push(() => tile.sheet.close());
+          await settingsFor(tile).render({ force: true });
+          cleanup.push(() => settingsFor(tile).close());
           await settle(600);
-          const fieldset = tile.sheet.element.querySelector("[data-midi-access]");
+          const fieldset = settingsFor(tile).element.querySelector("[data-midi-access]");
           assert.ok(fieldset, "the Access part");
           assert.isFalse(fieldset.hidden, "on: a range is set");
           const range = fieldset.querySelector("[name='flags.midi-qol-world.interactable.access.range']");
           assert.equal(range.value, "30");
           range.value = "10";
           fieldset.querySelector("[name='flags.midi-qol-world.interactable.access.gmOnly']").checked = true;
-          await tile.sheet.submit();
+          await settingsFor(tile).submit();
           await settle(400);
           assert.deepEqual(tile.flags["midi-qol-world"].interactable.access, { gmOnly: true, range: 10 }, "saved");
           assert.match(open()?.reason ?? "", /range/i, "20 ft: out of its 10 ft (the GM is still offered a GM only object)");

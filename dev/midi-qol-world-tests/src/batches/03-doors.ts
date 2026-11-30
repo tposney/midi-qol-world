@@ -7,7 +7,7 @@
  * action (midi's objectInteractions setting tracks it). A test door is made on actor1's west edge. Rolls fast-forwarded through the GM's fast-forward setting; dice:
  * randomUniform 0.001 rolls a 20, 0.999 a 1.
  */
-import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting } from '../helpers.js';
+import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting, settingsFor } from '../helpers.js';
 
 export function registerDoorTests(quench: any) {
   quench.registerBatch(
@@ -265,10 +265,10 @@ export function registerDoorTests(quench: any) {
           await run("force", tamper);
           assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === Math.max(0, hp - 2), 8000), `tampered with: the failed force set it off (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
           assert.equal(tamper.ds, STATES().LOCKED, "still locked");
-          await tamper.sheet.render({ force: true });
-          cleanup.push(() => tamper.sheet.close());
+          await settingsFor(tamper).render({ force: true });
+          cleanup.push(() => settingsFor(tamper).close());
           await settle(600);
-          const select = tamper.sheet.element.querySelector("[name='flags.midi-qol-world.interactable.trap.trigger']") as HTMLSelectElement;
+          const select = settingsFor(tamper).element.querySelector("[name='flags.midi-qol-world.interactable.trap.trigger']") as HTMLSelectElement;
           assert.deepEqual(Array.from(select.options).map(o => o.value), ["open", "tamper"], "Opened, Opened or tampered with");
           assert.equal(select.value, "tamper");
         });
@@ -290,21 +290,21 @@ export function registerDoorTests(quench: any) {
           await run("open", door);
           assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === Math.max(0, hp - dice), 8000), `the ${band} band: ${dice} lightning (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
           CONFIG.Dice.randomUniform = random;
-          await door.sheet.render({ force: true });
-          cleanup.push(() => door.sheet.close());
+          await settingsFor(door).render({ force: true });
+          cleanup.push(() => settingsFor(door).close());
           await settle(600);
-          const select = door.sheet.element.querySelector("[name='flags.midi-qol-world.interactable.trap.band']") as HTMLSelectElement;
+          const select = settingsFor(door).element.querySelector("[name='flags.midi-qol-world.interactable.trap.band']") as HTMLSelectElement;
           assert.ok(select, "the Level band dropdown");
           assert.deepEqual(Array.from(select.options).map(o => o.value), ["", "1", "5", "11", "17"], "automatic and the four bands");
           assert.equal(select.value, String(band), "showing the band it is set for");
           select.value = "5";
-          await door.sheet.submit();
+          await settingsFor(door).submit();
           await settle(400);
           assert.strictEqual(door.flags["midi-qol-world"].interactable.trap.band, 5, "a band saved as its level");
-          await door.sheet.render({ force: true });
+          await settingsFor(door).render({ force: true });
           await settle(400);
-          (door.sheet.element.querySelector("[name='flags.midi-qol-world.interactable.trap.band']") as HTMLSelectElement).value = "";
-          await door.sheet.submit();
+          (settingsFor(door).element.querySelector("[name='flags.midi-qol-world.interactable.trap.band']") as HTMLSelectElement).value = "";
+          await settingsFor(door).submit();
           await settle(400);
           assert.notOk(door.flags["midi-qol-world"].interactable.trap.band, "automatic: no band");
         });
@@ -329,28 +329,35 @@ export function registerDoorTests(quench: any) {
           assert.match(third.reason ?? "", /object interaction/i);
         });
 
-        it("3.8 the wall's config shows the door's lock and trap fields", async function (this: any) {
-          await testMessage("3.8", "wall config");
+        it("3.8 the wall's config has a Midi QOL settings button naming the parts in use; it opens the settings window with the door's lock fields", async function (this: any) {
+          await testMessage("3.8", "wall config button");
           this.timeout(20000);
           const door = await makeDoor({ lockDC: 13 });
           await door.sheet.render({ force: true });
           cleanup.push(() => door.sheet.close());
           await settle(600);
-          const fieldset = door.sheet.element.querySelector("[data-midi-lock='midi-qol-world.door']");
-          assert.ok(fieldset, "the fieldset");
+          const row = door.sheet.element.querySelector("[data-midi-object-settings]");
+          assert.ok(row, "the button row");
+          assert.isNull(door.sheet.element.querySelector("[data-midi-lock]"), "no parts in the wall's own config");
+          assert.ok(await waitFor(() => /Lock/.test(row.querySelector(".hint")?.textContent ?? ""), 3000), `the parts in use named (${row.querySelector(".hint")?.textContent})`);
+          row.querySelector("button").click();
+          cleanup.push(() => settingsFor(door).close());
+          assert.ok(await waitFor(() => !!settingsFor(door).element?.querySelector("[data-midi-lock='midi-qol-world.door']"), 5000), "the settings window");
+          const fieldset = settingsFor(door).element.querySelector("[data-midi-lock='midi-qol-world.door']");
           assert.equal(fieldset.querySelector("[name='flags.midi-qol-world.interactable.lock.lockDC']")?.value, "13");
+          assert.isTrue(fieldset.closest(".tab").classList.contains("active"), "the first part in use is the open tab");
         });
 
-        it("3.9 one Midi QOL Interactions section: toggles and parts Hidden, Access, Lock, Trap, Breakable, Rules in that order, only the used ones on; spiked and the trap's notes saved; a part turned off is cleared", async function (this: any) {
+        it("3.9 the Midi QOL settings window: tabs, toggles and parts Hidden, Access, Lock, Trap, Breakable, Rules in that order, only the used ones on; spiked and the trap's notes saved; a part turned off is cleared", async function (this: any) {
           await testMessage("3.9", "one config section");
           this.timeout(20000);
           const door = await makeDoor({ lockDC: 13 });
-          await door.sheet.render({ force: true });
-          cleanup.push(() => door.sheet.close());
+          await settingsFor(door).render({ force: true });
+          cleanup.push(() => settingsFor(door).close());
           await settle(600);
-          const sections = door.sheet.element.querySelectorAll("fieldset[data-midi-interactions]");
+          const sections = settingsFor(door).element.querySelectorAll("[data-midi-interactions]");
           assert.equal(sections.length, 1, "one section");
-          const parts = Array.from(sections[0].querySelectorAll(":scope > fieldset")) as HTMLElement[];
+          const parts = Array.from(sections[0].querySelectorAll("fieldset.midi-qol-part")) as HTMLElement[];
           const which = parts.map(p => p.matches("[data-midi-search]") ? "search" : p.matches("[data-midi-access]") ? "access" : p.matches("[data-midi-lock]") ? "lock" : p.matches("[data-midi-trap]") ? "trap" : p.matches("[data-midi-object]") ? "object" : p.matches("[data-midi-world-rules]") ? "rules" : "?");
           assert.deepEqual(which, ["search", "access", "lock", "trap", "object", "rules"]);
           assert.deepEqual(parts.map(p => !p.hidden), [false, false, true, false, false, false], "only the lock shown");
@@ -363,16 +370,16 @@ export function registerDoorTests(quench: any) {
           const trap = sections[0].querySelector("[data-midi-trap='midi-qol-world.door']") as HTMLElement;
           assert.isFalse(trap.hidden, "the trap shown");
           (trap.querySelector("[name='flags.midi-qol-world.interactable.trap.notes']") as HTMLTextAreaElement).value = "W3 gas trap";
-          await door.sheet.submit();
+          await settingsFor(door).submit();
           await settle(400);
           assert.isTrue(door.flags["midi-qol-world"].interactable.lock.spiked, "spiked saved");
           assert.equal(door.flags["midi-qol-world"].interactable.trap.notes, "W3 gas trap", "notes saved");
-          await door.sheet.render({ force: true });
+          await settingsFor(door).render({ force: true });
           await settle(400);
-          const off = door.sheet.element.querySelector("[data-midi-part-toggle='20']") as HTMLInputElement;
+          const off = settingsFor(door).element.querySelector("[data-midi-part-toggle='20']") as HTMLInputElement;
           off.checked = false;
           off.dispatchEvent(new Event("change"));
-          await door.sheet.submit();
+          await settingsFor(door).submit();
           await settle(400);
           const data = door.flags["midi-qol-world"].interactable.lock ?? {};
           assert.notOk(data.lockDC ?? data.spiked ?? data.key, `the lock cleared (${JSON.stringify(data)})`);
@@ -499,10 +506,10 @@ export function registerDoorTests(quench: any) {
           assert.notOk(pickOffer(door)?.reason, "Pick still allowed");
           await failPickBy(5, door);
           assert.isTrue(lockOf(door).jammed, "failed by 5: jammed");
-          await door.sheet.render({ force: true });
-          cleanup.push(() => door.sheet.close());
+          await settingsFor(door).render({ force: true });
+          cleanup.push(() => settingsFor(door).close());
           await settle(600);
-          const lines = Array.from(door.sheet.element.querySelectorAll("[data-midi-lock='midi-qol-world.door'] .midi-qol-status")) as HTMLElement[];
+          const lines = Array.from(settingsFor(door).element.querySelectorAll("[data-midi-lock='midi-qol-world.door'] .midi-qol-status")) as HTMLElement[];
           const status = lines.find(line => line.textContent?.includes("The lock is jammed."));
           assert.ok(status, "the jammed status line");
           const repair = status!.querySelector("button") as HTMLButtonElement;

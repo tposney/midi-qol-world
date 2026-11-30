@@ -94,12 +94,9 @@ export async function addBehaviour(doc: Doc, id: string): Promise<boolean> {
 }
 
 /** The Rules part's picker: a behaviour for this kind of object, added, then the editor to fill it in */
-function onRenderPlaceableConfig(app: { document?: Doc }, html: HTMLElement) {
-  const doc = app.document;
-  const fieldset = html.querySelector<HTMLFieldSetElement>("fieldset[data-midi-world-rules]");
-  if (!doc || !fieldset || fieldset.querySelector("[data-midi-world-behaviours]")) return;
+export function behaviourPicker(doc: Doc): HTMLElement[] {
   const behaviours = behavioursFor(doc);
-  if (!behaviours.length) return;
+  if (!behaviours.length) return [];
   const select = foundry.applications.fields.createSelectInput({ name: "", options: behaviours.map(b => ({ value: b.id, label: say(`${b.id}.Label`) })) });
   select.dataset.midiWorldBehaviours = "true";
   const line = document.createElement("p");
@@ -115,10 +112,9 @@ function onRenderPlaceableConfig(app: { document?: Doc }, html: HTMLElement) {
   });
   const group = foundry.applications.fields.createFormGroup({ label: say("label"), input: select });
   group.querySelector(".form-fields")?.append(add);
-  fieldset.prepend(group, line);
+  return [group, line];
 }
 
 export function registerBehaviours() {
   MidiQOL.services.register("entryRecipes", `${MODULE_ID}.objects`, { recipes: home => home === "object" ? OBJECT_RECIPES : [] }, { label: "Midi QOL World: object behaviours" });
-  Hooks.on("renderPlaceableConfig", (app, html) => onRenderPlaceableConfig(app as never, html as HTMLElement));
 }

@@ -4,6 +4,7 @@ import { asGM, registerGMHandler, requester, type SocketContext } from "../socke
 import { partOf, partPath, RECORD } from "./record.js";
 import { actionStored, nextState, type ObjectState } from "../logic.js";
 import { gmRunTrapItem, trapBandOptions } from "./locks.js";
+import { behaviourPicker } from "./objectBehaviours.js";
 
 /*
  * What an object does, as midi entries on its record (`flags.midi-qol-world.interactable.entries`): the same rules
@@ -307,12 +308,8 @@ export function objectLimitCounts(doc: SceneDoc, entries: Entry[] = objectEntrie
   });
 }
 
-function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement) {
-  const doc = app.document;
-  if (!doc || doc instanceof TokenDocument || !game.user?.isGM || html.querySelector("[data-midi-world-rules]")) return;
-  const { form: configForm, addPart } = MidiQOL.interactions.config;
-  const form = configForm(html);
-  if (!form) return;
+/** The object's Rules tab: what it does (behaviours to add, its rules in words, the editor), its own states, limits used */
+function rulesPart(doc: SceneDoc) {
   const state = objectState(doc);
   const entries = objectEntries(doc);
   const fieldset = document.createElement("fieldset");
@@ -341,12 +338,13 @@ function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement
   if (!isDoorWall) fieldset.append(
     foundry.applications.fields.createFormGroup({ label: say("states"), hint: say("statesHint"), input: states }),
     foundry.applications.fields.createFormGroup({ label: say("state"), input: value }));
+  fieldset.prepend(...behaviourPicker(doc));
   fieldset.append(...(words.childElementCount ? [words] : []), edit, json);
   // Its rules' limits are counted on it (midi's flags.midi-qol.entryLimits): what was used, and the GM's reset
   const used = objectLimitCounts(doc, entries);
   if (used.length) fieldset.append(MidiQOL.interactions.config.status(say("limitsUsed", { used: used.join(", ") }),
     { label: say("limitsReset"), onClick: () => doc.update({ "flags.midi-qol.-=entryLimits": null } as never) }));
-  addPart(form, 40, { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length });
+  return { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length };
 }
 
 /** The region's rules at its events: run on the mover's client (or the active GM's at a turn), the movement paused meanwhile */
@@ -416,7 +414,8 @@ export function registerObjectBehaviour() {
   registerGMHandler("objectAction", gmObjectAction);
   registerUseInteraction();
   for (const name of PLACEABLES) Hooks.on(`preUpdate${name}` as never, ((_doc: unknown, changes: Record<string, unknown>) => parseRules(changes)) as never);
-  Hooks.on("renderPlaceableConfig", (app, html) => onRenderPlaceableConfig(app as never, html as HTMLElement));
+  MidiQOL.interactions.config.registerPart(`${MODULE_ID}.rules`, { order: MidiQOL.interactions.config.parts.rules,
+    applies: doc => !!game.user?.isGM && isObjectDocument(doc), build: doc => rulesPart(doc as SceneDoc) });
 }
 
 export const behaviourApi = { entries: objectEntries, state: objectState, run: runObjectEvent, nextState, edit: openRulesEditor, RECORD };
