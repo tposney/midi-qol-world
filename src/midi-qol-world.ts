@@ -11,6 +11,7 @@ import { registerWorldTargetKeybinding, setupWorldTargets, worldTargetApi } from
 import { objectsApi, setupObjects } from "./interactions/objects.js";
 import { drawObjectControls, objectControls, setupObjectControls, useObject } from "./interactions/controls.js";
 import { registerHidden } from "./interactions/hidden.js";
+import { behaviourApi, registerObjectBehaviour } from "./interactions/behaviour.js";
 import { registerTraps, trapActor } from "./interactions/traps.js";
 import { partPath, RECORD } from "./interactions/record.js";
 import { setupSocket } from "./socket.js";
@@ -42,6 +43,7 @@ Hooks.once("setup", () => {
   registerLockHandlers();
   registerTraps();
   registerHidden();
+  registerObjectBehaviour();
   registerDoorInteractions();
   setupWorldTargets();
   setupObjects();
@@ -49,7 +51,7 @@ Hooks.once("setup", () => {
   registerLoot();
   registerGround();
   game.modules.get(MODULE_ID)!.api = {
-    locks: locksApi, traps: { actor: trapActor }, objects: objectsApi, targets: { world: worldTargetApi },
+    locks: locksApi, traps: { actor: trapActor }, behaviour: behaviourApi, objects: objectsApi, targets: { world: worldTargetApi },
     use: (ref: unknown, options?: { ask?: boolean }) => useObject(ref, undefined, options),
     controls: { draw: drawObjectControls, list: objectControls }, record: { RECORD, partPath },
     logic, loot: { service: () => MidiQOL.services.get<LootProvider>(LOOT_SERVICE), lootOf, take }, itemPiles: { isPile, onPreClickPile }, ground: { drop, onDropCanvasData, groundItem, isGround, CONTAINER_LOCK }

@@ -4,12 +4,13 @@ import type { ObjectAccess } from "@midi-qol/types";
 /*
  * One record per object: everything the module keeps about a placeable's interactions is at the same path on every kind of
  * document (a wall, tile, region, token, light...; a container item that brings its lock with it), a part each:
- *   flags.midi-qol-world.interactable: { search, lock, trap, object, access }
+ *   flags.midi-qol-world.interactable: { search, lock, trap, object, access, entries, state }
  * search: found by searching (hidden.ts); lock and trap: locks.ts; object: attackable (objects.ts); access: who may
- * use it and from how far (midi's interactionAccess service, hidden.ts). A module's holders use the same record.
+ * use it and from how far (midi's interactionAccess service, hidden.ts); entries and state: what it does (behaviour.ts).
+ * A module's holders use the same record.
  */
 export const RECORD = `flags.${MODULE_ID}.interactable`;
-export type RecordPart = "search" | "lock" | "trap" | "object" | "access";
+export type RecordPart = "search" | "lock" | "trap" | "object" | "access" | "entries" | "state";
 
 /** A part's path, or a field's in it */
 export const partPath = (part: RecordPart, field?: string) => field ? `${RECORD}.${part}.${field}` : `${RECORD}.${part}`;

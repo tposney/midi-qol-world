@@ -1,0 +1,249 @@
+import type { ActionHandler, ActionSchema, EventDefinition, FoundEntry, InteractionContext } from "@midi-qol/types";
+import { MODULE_ID } from "../constants.js";
+import { asGM, registerGMHandler } from "../socket.js";
+import { partOf, partPath, RECORD } from "./record.js";
+import { actionStored, nextState, type ObjectState } from "../logic.js";
+
+/*
+ * What an object does, as midi entries on its record (`flags.midi-qol-world.interactable.entries`): the same rules
+ * items and effects use, at the object's events. A use entry (`on: "object.used"`) is an interaction offered on the
+ * object under its own label ("Pull the lever"), held to the object's access and reach and costing what its `takes`
+ * says (the free object interaction unless told otherwise); its actions run with the creature using it as the actor.
+ * The object has named states (`state: { states, value }`); a change of state is the `object.state` event, its
+ * from and to in the event data. Actions that change the scene (state, show/hide, doors, a tile's image) are made by
+ * the GM, and only as an action stored on the object says: a player's client can't ask for anything else.
+ * A module adds its own actions and events through MidiQOL.entries, and they work here as on items.
+ */
+
+export const USED_EVENT = "object.used";
+export const STATE_EVENT = "object.state";
+const USE_INTERACTION = `${MODULE_ID}.object.use`;
+
+type Entry = { id: string, on: string | string[], label?: string, description?: string, takes?: string, do: unknown[], [key: string]: unknown };
+type SceneDoc = foundry.abstract.Document.Any & { uuid: string, parent?: unknown, name?: string, update(changes: object, options?: object): Promise<unknown> };
+
+const say = (key: string, data?: Record<string, string>) => data ? game.i18n.format(`${MODULE_ID}.Object.${key}`, data) : game.i18n.localize(`${MODULE_ID}.Object.${key}`);
+
+export const objectEntries = (doc: unknown): Entry[] => {
+  const list = partOf<unknown>(doc, "entries");
+  return Array.isArray(list) ? list.filter((e): e is Entry => !!e && typeof e === "object" && typeof (e as Entry).id === "string" && Array.isArray((e as Entry).do)) : [];
+};
+export const objectState = (doc: unknown): ObjectState => partOf<ObjectState>(doc, "state") ?? {};
+const onEvent = (entry: Entry, event: string) => [entry.on].flat().includes(event);
+const useEntries = (doc: unknown) => objectEntries(doc).filter(entry => onEvent(entry, USED_EVENT));
+
+/** The event data an object's conditions read as `event` */
+function eventData(doc: SceneDoc, extra: Record<string, unknown> = {}) {
+  return { object: { uuid: doc.uuid, name: doc.name ?? "", state: objectState(doc).value }, ...extra };
+}
+
+type EventContext = Parameters<NonNullable<EventDefinition["collect"]>>[0];
+type ActionRun = Parameters<ActionHandler>[0];
+
+/** The object's entries for an event, as midi's engine finds them: the creature acting is their actor */
+function collectFor(eventId: string) {
+  return (context: EventContext): FoundEntry[] => {
+    const ref = (context.event?.object as { uuid?: string } | undefined)?.uuid;
+    const doc = ref ? fromUuidSync(ref) as foundry.abstract.Document.Any | null : null;
+    if (!doc) return [];
+    const only = context.event?.entry;
+    return objectEntries(doc).filter(entry => onEvent(entry, eventId) && (!only || entry.id === only))
+      .map(entry => ({ entry: entry as unknown as FoundEntry["entry"], home: "object", document: doc, who: "owner", actor: context.actor }));
+  };
+}
+
+/** What a use costs: `takes` action, bonus, reaction or none; else the free object interaction */
+function costOf(entry: Entry | undefined) {
+  switch (entry?.takes) {
+    case "action": return { action: 1 };
+    case "bonus": return { bonus: 1 };
+    case "reaction": return { reaction: 1 };
+    case "none": return {};
+    default: return { object: 1 };
+  }
+}
+
+/** Runs an event on an object for the creature acting (its entries' actions, in midi's engine) */
+export async function runObjectEvent(eventId: string, doc: SceneDoc, actor: Actor.Implementation | null | undefined, extra: Record<string, unknown> = {}) {
+  if (!actor) return [];
+  return MidiQOL.entries.run(eventId, { actor, event: eventData(doc, extra) });
+}
+
+/* Actions: each changes the scene through the GM, checked against the object's stored actions */
+
+/** Whether `action` is one of the object's stored actions (in any entry, at any depth) */
+const storedAction = (doc: unknown, action: unknown) => actionStored(objectEntries(doc), action);
+
+/** A document of the object's own scene, by uuid */
+function sameScene(doc: SceneDoc, uuid: unknown): SceneDoc | undefined {
+  const other = typeof uuid === "string" ? fromUuidSync(uuid) as SceneDoc | null : null;
+  return other && other.parent === doc.parent ? other : undefined;
+}
+
+type Applier = (doc: SceneDoc, params: Record<string, unknown>, user: User) => Promise<unknown>;
+const appliers = new Map<string, Applier>();
+
+appliers.set("objectState", async (doc, params) => {
+  const target = params.object ? sameScene(doc, params.object) : doc;
+  if (!target) return undefined;
+  const state = objectState(target);
+  const to = nextState(state, params);
+  if (to === state.value) return { from: state.value, to };
+  await target.update({ [partPath("state", "value")]: to });
+  return { from: state.value, to, object: target.uuid };
+});
+appliers.set("show", async (doc, params) => {
+  for (const uuid of [params.documents].flat()) {
+    const target = sameScene(doc, uuid);
+    if (!target || !("hidden" in (target as object))) continue;
+    const hidden = params.hidden === "toggle" ? !(target as unknown as { hidden: boolean }).hidden : params.hidden !== false;
+    await target.update({ hidden });
+  }
+});
+appliers.set("door", async (doc, params) => {
+  const wall = sameScene(doc, params.door);
+  if (!(wall instanceof WallDocument) || !wall.door) return;
+  const states = CONST.WALL_DOOR_STATES;
+  const named = { open: states.OPEN, closed: states.CLOSED, locked: states.LOCKED } as Record<string, number>;
+  const ds = params.state === "toggle" ? (wall.ds === states.OPEN ? states.CLOSED : states.OPEN) : named[String(params.state)];
+  if (ds !== undefined && ds !== wall.ds) await wall.update({ ds });
+});
+appliers.set("texture", async (doc, params) => {
+  const tile = params.tile ? sameScene(doc, params.tile) : doc;
+  if (tile instanceof TileDocument && typeof params.src === "string") await tile.update({ "texture.src": params.src });
+});
+
+/** The GM's side: only an action stored on that scene placeable, applied by its own applier */
+async function gmObjectAction(data: { object: string, key: string, action: Record<string, unknown> }) {
+  const doc = fromUuidSync(data.object) as SceneDoc | null;
+  const apply = appliers.get(data.key);
+  if (!doc || !(doc.parent instanceof Scene) || !apply || !storedAction(doc, data.action)) return undefined;
+  const params = data.action[data.key];
+  return apply(doc, params && typeof params === "object" ? params as Record<string, unknown> : {}, game.user);
+}
+
+/** A scene action's handler: on an object, through the GM; a state change then runs the object's state event */
+function sceneAction(key: string) {
+  return async (run: ActionRun) => {
+    const doc = run.found.document as SceneDoc;
+    if (run.found.home !== "object" || !doc?.uuid) return undefined;
+    const result = await asGM<{ from?: string, to?: string, object?: string } | undefined>("objectAction", { object: doc.uuid, key, action: run.action as Record<string, unknown> });
+    if (key === "objectState" && result?.object && result.from !== result.to) {
+      const changed = fromUuidSync(result.object) as SceneDoc | null;
+      Hooks.callAll("midi-qol-world.objectState", { object: changed, from: result.from, to: result.to, actor: run.context.actor });
+      if (changed) await runObjectEvent(STATE_EVENT, changed, run.context.actor, { from: result.from, to: result.to });
+    }
+    return undefined;
+  };
+}
+
+/** A sound, heard by everyone (or only the user) */
+async function soundAction(run: ActionRun) {
+  const params = (run.action.sound ?? {}) as { src?: string, volume?: number, everyone?: boolean };
+  if (!params.src) return undefined;
+  await foundry.audio.AudioHelper.play({ src: params.src, volume: params.volume ?? 0.8, loop: false }, params.everyone !== false);
+  return undefined;
+}
+
+const SCHEMAS: Record<string, { label: string, fields: ActionSchema["fields"] }> = {
+  objectState: { label: "Set the object's state", fields: [{ path: "objectState.set", label: "State", type: "string" },
+    { path: "objectState.step", label: "Step", type: "select", options: ["", "next", "previous"] }, { path: "objectState.object", label: "Object (uuid; empty: this one)", type: "string" }] },
+  show: { label: "Show or hide", fields: [{ path: "show.documents", label: "Documents (uuids)", type: "list" },
+    { path: "show.hidden", label: "Hidden", type: "select", options: ["true", "false", "toggle"] }] },
+  door: { label: "Set a door", fields: [{ path: "door.door", label: "Door (uuid)", type: "string" },
+    { path: "door.state", label: "State", type: "select", options: ["open", "closed", "locked", "toggle"] }] },
+  texture: { label: "Change a tile's image", fields: [{ path: "texture.src", label: "Image", type: "string" }, { path: "texture.tile", label: "Tile (uuid; empty: this one)", type: "string" }] },
+  sound: { label: "Play a sound", fields: [{ path: "sound.src", label: "Sound", type: "string" }, { path: "sound.volume", label: "Volume", type: "number" },
+    { path: "sound.everyone", label: "Everyone hears it", type: "boolean" }] }
+};
+
+/* The use interaction */
+
+function registerUseInteraction() {
+  const entryOf = (c: InteractionContext) => useEntries(c.target).find(entry => entry.id === c.options.variant);
+  MidiQOL.interactions.register(USE_INTERACTION, {
+    label: `${MODULE_ID}.Object.use`, icon: "fa-solid fa-hand-pointer", targets: ["door", "wall", "tile", "placeable"], range: 5, priority: 30,
+    relevant: c => useEntries(c.target).length > 0,
+    variants: c => useEntries(c.target).map(entry => ({ id: entry.id, label: entry.label || `${MODULE_ID}.Object.use`, ...(entry.description ? { hint: entry.description } : {}) })),
+    cost: c => costOf(entryOf(c)),
+    run: async c => {
+      const entry = entryOf(c);
+      const doc = c.target as unknown as SceneDoc;
+      if (!entry || !doc) return false;
+      const results = await runObjectEvent(USED_EVENT, doc, c.subject.actor, { entry: entry.id, subject: c.subject.uuid });
+      // Its condition didn't hold (nothing ran): not done, nothing spent
+      if (!results.length) return false;
+      return { entry: entry.id, ran: results.flatMap(r => r.actions) };
+    }
+  });
+}
+
+/* The object's config (GM): its states and its rules, as JSON for now */
+
+const PLACEABLES = ["Wall", "Tile", "Region", "AmbientLight", "AmbientSound", "Drawing", "Note"] as const;
+
+/** The rules field's text saved as data (a list of entries; invalid JSON refuses the save), the states' as a list */
+function parseRules(changes: Record<string, unknown>): boolean {
+  const flat = foundry.utils.flattenObject(changes) as Record<string, unknown>;
+  // The change as a dotted key or nested: replaced either way
+  const set = (key: string, value: unknown) => { delete changes[key]; foundry.utils.setProperty(changes, key, value); };
+  const entriesKey = partPath("entries");
+  const statesKey = partPath("state", "states");
+  if (typeof flat[entriesKey] === "string") {
+    const text = (flat[entriesKey] as string).trim();
+    let parsed: unknown;
+    try { parsed = text ? JSON.parse(text) : null; }
+    catch (err) {
+      ui.notifications?.error(say("badRules", { error: String((err as Error).message ?? err) }));
+      return false;
+    }
+    if (parsed !== null && !Array.isArray(parsed)) {
+      ui.notifications?.error(say("badRules", { error: say("notAList") }));
+      return false;
+    }
+    set(entriesKey, parsed);
+  }
+  if (typeof flat[statesKey] === "string") {
+    const states = (flat[statesKey] as string).split(",").map(state => state.trim()).filter(Boolean);
+    set(statesKey, states.length ? states : null);
+  }
+  return true;
+}
+
+function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement) {
+  const doc = app.document;
+  if (!doc || doc instanceof TokenDocument || !game.user?.isGM || html.querySelector("[data-midi-world-rules]")) return;
+  const { form: configForm, addPart } = MidiQOL.interactions.config;
+  const form = configForm(html);
+  if (!form) return;
+  const state = objectState(doc);
+  const entries = objectEntries(doc);
+  const fieldset = document.createElement("fieldset");
+  fieldset.dataset.midiWorldRules = "true";
+  const states = foundry.applications.fields.createTextInput({ name: partPath("state", "states"), value: (state.states ?? []).join(", ") });
+  const value = foundry.applications.fields.createTextInput({ name: partPath("state", "value"), value: state.value ?? "" });
+  const rules = document.createElement("textarea");
+  rules.name = partPath("entries");
+  rules.rows = 8;
+  rules.value = entries.length ? JSON.stringify(entries, null, 1) : "";
+  fieldset.append(
+    foundry.applications.fields.createFormGroup({ label: say("states"), hint: say("statesHint"), input: states }),
+    foundry.applications.fields.createFormGroup({ label: say("state"), input: value }),
+    foundry.applications.fields.createFormGroup({ label: say("rules"), hint: say("rulesHint"), input: rules, stacked: true }));
+  addPart(form, 40, { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length });
+}
+
+export function registerObjectBehaviour() {
+  for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"]] as const)
+    MidiQOL.entries.registerEvent(id, { label: `${MODULE_ID}.Object.Event.${key}`, collect: collectFor(id),
+      wording: { label: `${MODULE_ID}.Object.Event.${key}`, group: "object", only: "object" } });
+  for (const key of ["objectState", "show", "door", "texture"])
+    MidiQOL.entries.registerAction(key, sceneAction(key), { schema: { fields: SCHEMAS[key].fields }, label: SCHEMAS[key].label });
+  MidiQOL.entries.registerAction("sound", soundAction, { schema: { fields: SCHEMAS.sound.fields }, label: SCHEMAS.sound.label });
+  registerGMHandler("objectAction", gmObjectAction);
+  registerUseInteraction();
+  for (const name of PLACEABLES) Hooks.on(`preUpdate${name}` as never, ((_doc: unknown, changes: Record<string, unknown>) => parseRules(changes)) as never);
+  Hooks.on("renderPlaceableConfig", (app, html) => onRenderPlaceableConfig(app as never, html as HTMLElement));
+}
+
+export const behaviourApi = { entries: objectEntries, state: objectState, run: runObjectEvent, nextState, RECORD };

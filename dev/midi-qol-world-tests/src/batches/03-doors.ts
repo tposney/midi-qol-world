@@ -218,7 +218,7 @@ export function registerDoorTests(quench: any) {
           assert.equal(fieldset.querySelector("[name='flags.midi-qol-world.interactable.lock.lockDC']")?.value, "13");
         });
 
-        it("3.9 one Midi QOL Interactions section: toggles and parts Hidden, Access, Lock, Trap, Breakable in that order, only the used ones on; spiked and the trap's notes saved; a part turned off is cleared", async function (this: any) {
+        it("3.9 one Midi QOL Interactions section: toggles and parts Hidden, Access, Lock, Trap, Breakable, Rules in that order, only the used ones on; spiked and the trap's notes saved; a part turned off is cleared", async function (this: any) {
           await testMessage("3.9", "one config section");
           this.timeout(20000);
           const door = await makeDoor({ lockDC: 13 });
@@ -228,9 +228,9 @@ export function registerDoorTests(quench: any) {
           const sections = door.sheet.element.querySelectorAll("fieldset[data-midi-interactions]");
           assert.equal(sections.length, 1, "one section");
           const parts = Array.from(sections[0].querySelectorAll(":scope > fieldset")) as HTMLElement[];
-          const which = parts.map(p => p.matches("[data-midi-search]") ? "search" : p.matches("[data-midi-access]") ? "access" : p.matches("[data-midi-lock]") ? "lock" : p.matches("[data-midi-trap]") ? "trap" : p.matches("[data-midi-object]") ? "object" : "?");
-          assert.deepEqual(which, ["search", "access", "lock", "trap", "object"]);
-          assert.deepEqual(parts.map(p => !p.hidden), [false, false, true, false, false], "only the lock shown");
+          const which = parts.map(p => p.matches("[data-midi-search]") ? "search" : p.matches("[data-midi-access]") ? "access" : p.matches("[data-midi-lock]") ? "lock" : p.matches("[data-midi-trap]") ? "trap" : p.matches("[data-midi-object]") ? "object" : p.matches("[data-midi-world-rules]") ? "rules" : "?");
+          assert.deepEqual(which, ["search", "access", "lock", "trap", "object", "rules"]);
+          assert.deepEqual(parts.map(p => !p.hidden), [false, false, true, false, false, false], "only the lock shown");
           const toggle = (order: number) => sections[0].querySelector(`[data-midi-part-toggle='${order}']`) as HTMLInputElement;
           assert.isTrue(toggle(20).checked, "the Lock toggle on");
           const lock = sections[0].querySelector("[data-midi-lock='midi-qol-world.door']");

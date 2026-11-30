@@ -46,6 +46,8 @@ export interface WorldApi {
   locks: Locks["locksApi"];
   /** The traps actor (made on startup by the active GM when there isn't one) */
   traps: { actor: () => Actor.Implementation | undefined };
+  /** What objects do: their entries and state (behaviour.ts) */
+  behaviour: typeof import("./interactions/behaviour.js").behaviourApi;
   objects: typeof import("./interactions/objects.js").objectsApi;
   targets: { world: Targets["worldTargetApi"] };
   use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;
@@ -64,6 +66,8 @@ declare module "fvtt-types/configuration" {
       "midi-qol-world.objectBroken": (doc: WorldTarget, profile: import("./interactions/objects.js").ObjectProfile) => void;
       "midi-qol-world.worldTargetChanged": (user: User.Implementation, target: WorldTarget | undefined) => void;
       "midi-qol-world.searchFound": (doc: foundry.abstract.Document.Any, finder: TokenDocument.Implementation, total: number) => void;
+      /** An object's state changed by one of its actions (behaviour.ts) */
+      "midi-qol-world.objectState": (change: { object: foundry.abstract.Document.Any | null, from?: string, to?: string, actor: Actor.Implementation }) => void;
     }
   }
   interface SettingConfig {

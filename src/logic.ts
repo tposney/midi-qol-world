@@ -69,3 +69,31 @@ export function trapActivityFor<T extends { name?: string, midiProperties?: { au
   const bands = usable.filter(a => /\(\d+\s*[-–]\s*\d+\)/.test(a.name ?? ""));
   return level > 20 && bands.length ? bands.at(-1) : usable[0] ?? activities[0];
 }
+
+/** An object's named states and the one it is in (Midi QOL World's record, behaviour.ts) */
+export interface ObjectState { states?: string[], value?: string }
+
+/** The next state: `set` a named one (one of its states, if it lists any), else `step` next or previous, cycling unless `clamp` */
+export function nextState(state: ObjectState, params: { set?: unknown, step?: unknown, clamp?: unknown }): string | undefined {
+  const states = state.states ?? [];
+  if (typeof params.set === "string") return states.length && !states.includes(params.set) ? state.value : params.set;
+  if (!states.length) return state.value;
+  const at = Math.max(0, states.indexOf(state.value ?? states[0]));
+  const to = at + (params.step === "previous" ? -1 : 1);
+  if (params.clamp) return states[Math.min(states.length - 1, Math.max(0, to))];
+  return states[(to + states.length) % states.length];
+}
+
+const sameData = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every(key => sameData((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+};
+
+/** Whether an action is one of the entries' actions, at any depth (their then and else): the GM applies only those */
+export function actionStored(entries: readonly { do?: unknown }[], action: unknown): boolean {
+  const walk = (list: unknown): boolean => Array.isArray(list) && list.some(a => !!a && typeof a === "object"
+    && (sameData(a, action) || walk((a as { then?: unknown }).then) || walk((a as { else?: unknown }).else)));
+  return entries.some(entry => walk(entry.do));
+}
