@@ -7,7 +7,7 @@
  * the config is saved as data, and invalid JSON is refused; examine reveals each result its roll meets (a focal point);
  * a check on an object is the creature's, its then or else run on the result.
  */
-import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting } from '../helpers.js';
+import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting, player2, playerDo } from '../helpers.js';
 
 export function registerObjectRuleTests(quench: any) {
   quench.registerBatch(
@@ -275,6 +275,91 @@ export function registerObjectRuleTests(quench: any) {
           assert.ok(await waitFor(() => said().includes("W7 sprung"), 6000), "the trap went off on opening: its rule");
           await run("close");
           assert.ok(await waitFor(() => light.hidden === true, 5000), "the closed rule: the light hidden");
+        });
+
+        /** A door beside actor1 (or `squares` west) whose rules say each lock event; what they said since it was made */
+        async function sayingDoor(squares = 0, ds: number = CONST.WALL_DOOR_STATES.CLOSED) {
+          const g = canvas!.grid!.size;
+          const x = me._source.x - squares * g, y = me._source.y;
+          const events = ["opened", "closed", "locked", "unlocked"];
+          const tag = `W7.${foundry.utils.randomID(4)}`;
+          const entries = events.map(e => ({ id: e, on: `object.${e}`, do: [{ reveal: { text: `${tag} ${e}`, to: "self" } }] }));
+          const door = await make("Wall", { c: [x, y - g, x, y], door: CONST.WALL_DOOR_TYPES.DOOR, ds, flags: { [MOD]: { interactable: { entries } } } });
+          const before = new Set(game.messages!.map((m: any) => m.id));
+          const said = () => game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string)
+            .flatMap(c => events.filter(e => c.includes(`${tag} ${e}`)));
+          return { door, said };
+        }
+        const settle = () => new Promise(r => setTimeout(r, 600));
+
+        it("7.12 a door's events from changes midi didn't make (core's control, a macro, an object's rule), once each, for the creature nearest; midi's own interactions raise theirs once", async function (this: any) {
+          await testMessage("7.12", "door events from any change");
+          this.timeout(40000);
+          cleanup.push(await withSetting("doors", true));
+          const states = CONST.WALL_DOOR_STATES;
+          const { door, said } = await sayingDoor();
+          await door.update({ ds: states.OPEN });
+          assert.ok(await waitFor(() => said().includes("opened"), 5000), "opened by an update: the opened rule");
+          await door.update({ ds: states.CLOSED });
+          await door.update({ ds: states.LOCKED });
+          await door.update({ ds: states.CLOSED });
+          assert.ok(await waitFor(() => said().length === 4, 5000), `closed, locked, unlocked: ${said().join(", ")}`);
+          assert.deepEqual(said(), ["opened", "closed", "locked", "unlocked"]);
+          // Core's own click (the GM's: Foundry's handling) is a change midi didn't make
+          (door.object as any).doorControl._onMouseDown({ button: 0, stopPropagation() {} });
+          assert.ok(await waitFor(() => door.ds === states.OPEN && said().length === 5, 5000), "core's click: opened");
+          // midi's interaction: its events once, not again from its update
+          await MQ().interactions.run("midi-qol-world.door.close", me, door);
+          await settle();
+          assert.deepEqual(said().slice(5), ["closed"], "midi's Close: one closed event");
+          // An object's rule opening the door: the door's own rule hears it
+          const { tile } = await leverRoom([{ id: "pull", on: "object.used", do: [{ door: { door: door.uuid, state: "open" } }] }]);
+          assert.isTrue((await MQ().interactions.run(`${MOD}.object.use#pull`, me, tile)).done, "the lever used");
+          assert.ok(await waitFor(() => door.ds === states.OPEN && said().length === 7, 5000), `the lever opened it: ${said().join(", ")}`);
+          assert.equal(said()[6], "opened");
+        });
+
+        it("7.13 Door controls use the door interactions (Player2's client): a player's click is the creature's Open or Close, by the player (refused out of reach, core's change not made); no creature, or the setting off, core's click", async function (this: any) {
+          await testMessage("7.13", "door controls");
+          if (!player2()?.active) this.skip();
+          this.timeout(60000);
+          cleanup.push(await withSetting("doors", true));
+          cleanup.push(await withSetting("doorControls", true));
+          const states = CONST.WALL_DOOR_STATES;
+          const changedBy: string[] = [];
+          const hook = Hooks.on("updateWall", (_w: any, changes: any, _o: any, userId: string) => { if ("ds" in changes) changedBy.push(game.users!.get(userId)?.name ?? userId); });
+          cleanup.push(() => Hooks.off("updateWall", hook));
+          // A player's click does nothing while the game is paused
+          if (game.paused) {
+            await (game as any).togglePause(false, { broadcast: true });
+            cleanup.push(() => (game as any).togglePause(true, { broadcast: true }));
+          }
+          const click = (door: any, token?: any) => playerDo("doorClick", { wall: door.uuid, token: token?.uuid ?? null });
+          const near = await sayingDoor();
+          await click(near.door, me);
+          assert.ok(await waitFor(() => near.door.ds === states.OPEN && near.said().includes("opened"), 5000), "the click opened it through midi: its rule");
+          await click(near.door, me);
+          assert.ok(await waitFor(() => near.door.ds === states.CLOSED, 5000), "the click closed it");
+          await settle();
+          assert.deepEqual(near.said(), ["opened", "closed"], "each event once");
+          assert.deepEqual(changedBy, ["Player2", "Player2"], "the player made the change, as with core's click");
+          const far = await sayingDoor(4);
+          const refused = await click(far.door, me);
+          await settle();
+          assert.equal(far.door.ds, states.CLOSED, "out of reach: not opened, core's toggle not made");
+          assert.isAbove(refused.warnings.length, 0, "out of reach: told why");
+          // No creature (none controlled, no character): core's click
+          const character = player2().character;
+          if (character) {
+            await player2().update({ character: null });
+            cleanup.push(() => player2().update({ character: character.id }));
+          }
+          await click(far.door);
+          assert.ok(await waitFor(() => far.door.ds === states.OPEN, 5000), "no creature: core opened it");
+          // The setting off: core's click, even out of reach
+          await game.settings.set(MOD, "doorControls", false);
+          await click(far.door, me);
+          assert.ok(await waitFor(() => far.door.ds === states.CLOSED, 5000), "setting off: core closed it");
         });
       });
     },

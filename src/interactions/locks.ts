@@ -107,7 +107,7 @@ export function lockState(def: LockableDefinition, target: InteractionTarget): L
 const stateChanges = (def: LockableDefinition, target: InteractionTarget, state: LockState) =>
   def.stateChanges?.(target, state) ?? { [LOCK("state")]: state };
 
-type Updatable = { isOwner: boolean, uuid: string, update(changes: object, options?: object): Promise<unknown> };
+type Updatable = { uuid: string, canUserModify(user: User, action: "update", data?: object): boolean, update(changes: object, options?: object): Promise<unknown> };
 const LOCK = (field: string) => partPath("lock", field);
 const TRAP = (field: string) => partPath("trap", field);
 const isData = (key: string) => inParts(key, ["lock", "trap"]);
@@ -122,14 +122,15 @@ export async function updateLockable(prefix: string, target: InteractionTarget, 
   else await asGM("updateLockable", { prefix, uuid: doc.uuid, changes, options });
 }
 
-/** Applies the changes this user may make (the holder's state fields on it, its data on the source); false if it may not */
+/** Applies the changes this user may make (the holder's state fields on it, its data on the source); false if it may not.
+ * The user makes what core lets them (a player opening an unlocked door), so the update is theirs as with core's control */
 function applyLockChanges(def: LockableDefinition, target: Updatable, changes: Record<string, unknown>, options: Record<string, unknown>, ownerOnly: boolean): Promise<unknown> | false {
   const source = sourceOf(def, target) as Updatable;
   const fields = def.stateFields ?? [];
   const own = Object.fromEntries(Object.entries(changes).filter(([key]) => fields.includes(key) || (source === target && isData(key))));
   const data = source === target ? {} : Object.fromEntries(Object.entries(changes).filter(([key]) => isData(key)));
   const docs = [[target, own], [source, data]].filter(([, c]) => Object.keys(c as object).length) as [Updatable, object][];
-  if (ownerOnly && docs.some(([doc]) => !doc.isOwner)) return false;
+  if (ownerOnly && docs.some(([doc, c]) => !doc.canUserModify(game.user!, "update", c))) return false;
   return Promise.all(docs.map(([doc, c]) => doc.update(c, options)));
 }
 
@@ -247,16 +248,21 @@ const snapshot = (def: LockableDefinition, target: InteractionTarget, dispositio
   return { state: lockState(def, target), broken: !!data.broken, found: !!data.trap?.found?.includes(disposition), disarmed: !!data.trap?.disarmed };
 };
 
+/** A state change as the holder's events (a pick or force that changed it first) */
+export function stateEvents(from: LockState, to: LockState, action = ""): string[] {
+  if (from === to) return [];
+  const events: string[] = [];
+  if (action === "pick") events.push(LOCK_EVENTS.picked);
+  if (action === "force") events.push(LOCK_EVENTS.forced);
+  events.push(to === "open" ? LOCK_EVENTS.opened : to === "locked" ? LOCK_EVENTS.locked : from === "locked" ? LOCK_EVENTS.unlocked : LOCK_EVENTS.closed);
+  // Unlocked and opened at once (a force, a key opening it): both
+  if (from === "locked" && to === "open") events.push(LOCK_EVENTS.unlocked);
+  return events;
+}
+
 /** What a lock action did, as the holder's events: its new state, a pick or force that worked, a trap found or disarmed */
 async function raiseLockEvents(action: string, before: Snapshot, after: Snapshot, target: InteractionTarget, subject: TokenDocument.Implementation) {
-  const events: string[] = [];
-  if (after.state !== before.state) {
-    if (action === "pick") events.push(LOCK_EVENTS.picked);
-    if (action === "force") events.push(LOCK_EVENTS.forced);
-    events.push(after.state === "open" ? LOCK_EVENTS.opened : after.state === "locked" ? LOCK_EVENTS.locked : before.state === "locked" ? LOCK_EVENTS.unlocked : LOCK_EVENTS.closed);
-    // Unlocked and opened at once (a force, a key opening it): both
-    if (before.state === "locked" && after.state === "open") events.push(LOCK_EVENTS.unlocked);
-  }
+  const events = stateEvents(before.state, after.state, action);
   if (after.found && !before.found) events.push(LOCK_EVENTS.trapFound);
   if (after.disarmed && !before.disarmed && action === "disarm") events.push(LOCK_EVENTS.trapDisarmed);
   const doc = target as unknown as Parameters<typeof runObjectEvent>[1];
@@ -271,9 +277,10 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
   const trap = (c: InteractionContext) => data(c).trap;
   const armed = (c: InteractionContext) => { const t = trap(c); return !!t && !t.disarmed; };
   const found = (c: InteractionContext) => !!trap(c)?.found?.includes(c.subject.disposition);
-  const update = (c: InteractionContext, changes: Record<string, unknown>, options: Record<string, unknown> = {}) => updateLockable(prefix, c.target!, changes, options);
+  // Marked with who did it, and that its events are raised here (a door's updateWall doesn't raise them again)
+  const update = (c: InteractionContext, changes: Record<string, unknown>) => updateLockable(prefix, c.target!, changes, { midiOpener: c.subject.uuid, midiEvents: true });
   const open = async (c: InteractionContext, extra: Record<string, unknown> = {}) => {
-    await update(c, { ...stateChanges(def, c.target!, "open"), ...extra }, { midiOpener: c.subject.uuid });
+    await update(c, { ...stateChanges(def, c.target!, "open"), ...extra });
     if (!def.triggersOnOpen) await triggerTrap(prefix, c.target!, c.subject);
   };
   const base = def.priority ?? 20;

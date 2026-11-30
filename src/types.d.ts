@@ -75,6 +75,7 @@ declare module "fvtt-types/configuration" {
     "midi-qol-world.loot": boolean;
     "midi-qol-world.lootProvider": string;
     "midi-qol-world.doors": boolean;
+    "midi-qol-world.doorControls": boolean;
     "midi-qol-world.attackObjects": boolean;
     "midi-qol-world.oneAttempt": boolean;
     "midi-qol-world.jamLocks": boolean;

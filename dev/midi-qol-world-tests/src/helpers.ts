@@ -67,3 +67,19 @@ export async function withSetting(key: string, value: unknown): Promise<() => Pr
     await game.settings.set(MOD, key, value);
     return () => game.settings.set(MOD, key, was);
 }
+
+/** The Player2 user (logged in on http://127.0.0.5:30004 with midi-qol-tests-next's scripts/player-helper.js run there) */
+export const player2 = (): any => globals().game.users.getName("Player2");
+let playerRequests = 0;
+/** Asks Player2's client to run one of player-helper.js's actions; its result, or a thrown error */
+export async function playerDo(action: string, args: Record<string, unknown> = {}, timeout = 20000): Promise<any> {
+  const { foundry } = globals();
+  const id = `${Date.now().toString(36)}-w${++playerRequests}`;
+  await player2().update({ "flags.world.midiTestDo": new foundry.data.operators.ForcedDeletion() });
+  await player2().update({ "flags.world.midiTestDo": { id, action, args } });
+  let done: any;
+  await waitFor(() => (done = player2().getFlag("world", "midiTestDone"))?.id === id, timeout);
+  if (done?.id !== id) throw new Error(`Player2's client didn't answer ${action} within ${timeout / 1000} s (is player-helper.js running there?)`);
+  if (done.error) throw new Error(`Player2's client: ${done.error}`);
+  return done.result;
+}

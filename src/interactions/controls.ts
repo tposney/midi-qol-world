@@ -1,5 +1,6 @@
 import type { InteractionOffer, InteractionResult, InteractionTarget } from "@midi-qol/types";
-import { interactionsOn, MODULE_ID } from "../constants.js";
+import { interactionsOn, MODULE_ID, setting } from "../constants.js";
+import { DOOR_LOCK } from "./doors.js";
 import { searchFlag, stillHidden } from "./hidden.js";
 import { isWorldTargetable, toggleWorldTarget } from "./worldTarget.js";
 
@@ -18,6 +19,7 @@ type Point = { x: number, y: number };
 type Control = PIXI.Container & { midiTarget: InteractionTarget, midiCentre: Point };
 
 const enabled = () => interactionsOn();
+const doorControlsInteract = () => enabled() && setting("doors") === true && setting("doorControls") === true;
 const say = (key: string) => game.i18n?.localize(key) ?? key;
 
 /** The creature the user acts with: the controlled token, else their character's on this scene */
@@ -134,7 +136,9 @@ function refreshSeen() {
 let pending: ReturnType<typeof setTimeout> | undefined;
 const redraw = () => { clearTimeout(pending); pending = setTimeout(drawObjectControls, 50); };
 
-/* Doors: core's control, with the list for what core's click doesn't do */
+/* Doors: core's control, with the list for what core's click doesn't do. With Door controls use the interactions, a
+ * player's click on an unlocked door is the creature's Open or Close (reach, cost, its trap, its events); with no
+ * creature or no such interaction for it, the click is core's */
 
 type DoorControl = { wall: { document: WallDocument.Implementation } };
 function doorAsks(control: DoorControl): boolean {
@@ -143,7 +147,22 @@ function doorAsks(control: DoorControl): boolean {
   void useObject(control.wall.document, subject, { ask: true });
   return true;
 }
+/** The click as the creature's Open or Close: true when midi handled it (done, or refused with its reason) */
+function doorInteracts(control: DoorControl, event: PIXI.FederatedPointerEvent): boolean {
+  const wall = control.wall.document;
+  const states = CONST.WALL_DOOR_STATES;
+  if (event.button !== 0 || wall.ds === states.LOCKED || !doorControlsInteract() || game.user?.isGM || game.paused || !game.user?.can("WALL_DOORS")) return false;
+  const subject = actingToken();
+  const id = `${DOOR_LOCK}.${wall.ds === states.OPEN ? "close" : "open"}`;
+  const offer = subject ? MidiQOL.interactions.available(subject, wall as never).find(o => o.id === id) : undefined;
+  if (!subject || !offer) return false;
+  event.stopPropagation();
+  if (offer.reason) ui.notifications?.warn(offer.reason);
+  else void MidiQOL.interactions.run(id, subject, wall as never).then(result => { if (!result.done && result.reason) ui.notifications?.warn(result.reason); });
+  return true;
+}
 function doorMouseDown(this: DoorControl, wrapped: (event: PIXI.FederatedPointerEvent) => unknown, event: PIXI.FederatedPointerEvent) {
+  if (doorInteracts(this, event)) return false;
   const locked = event.button === 0 && this.wall.document.ds === CONST.WALL_DOOR_STATES.LOCKED;
   const result = wrapped(event);
   if (locked) doorAsks(this);
@@ -157,7 +176,7 @@ function doorRightDown(this: DoorControl, wrapped: (event: PIXI.FederatedPointer
 
 export function setupObjectControls() {
   const { libWrapper } = globalThis as unknown as { libWrapper: { register(module: string, target: string, fn: unknown, type: string): void } };
-  libWrapper.register(MODULE_ID, "foundry.canvas.containers.DoorControl.prototype._onMouseDown", doorMouseDown, "WRAPPER");
+  libWrapper.register(MODULE_ID, "foundry.canvas.containers.DoorControl.prototype._onMouseDown", doorMouseDown, "MIXED");
   libWrapper.register(MODULE_ID, "foundry.canvas.containers.DoorControl.prototype._onRightDown", doorRightDown, "WRAPPER");
   for (const hook of ["canvasReady", "controlToken", "activateCanvasLayer"]) Hooks.on(hook as never, redraw as never);
   Hooks.on("sightRefresh", refreshSeen);

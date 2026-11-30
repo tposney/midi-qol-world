@@ -20,11 +20,15 @@ export function registerGMHandler<D>(name: string, fn: (this: SocketContext, dat
   socket?.register(name, fn as Handler);
 }
 
+/** Registers with socketlib: at once when it is ready already (it is readied in its own init, before this module's) */
 export function setupSocket() {
-  Hooks.once("socketlib.ready", () => {
+  const register = () => {
+    if (socket) return;
     socket = socketlib.registerModule(MODULE_ID);
     for (const [name, fn] of handlers) socket.register(name, fn);
-  });
+  };
+  if (typeof socketlib !== "undefined" && typeof socketlib.registerModule === "function") register();
+  else Hooks.once("socketlib.ready", register);
 }
 
 /** On this client when it is a GM, else on the active GM */

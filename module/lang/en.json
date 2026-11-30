@@ -138,6 +138,8 @@
   "midi-qol-world.Lock.Field.jammedStatus": "The lock is jammed.",
   "midi-qol-world.Settings.doors.name": "Doors, locks and traps",
   "midi-qol-world.Settings.doors.hint": "Open, close, lock, pick or force doors and other lockable things from their menu, with their locks and traps. Off: none of these interactions are offered.",
+  "midi-qol-world.Settings.doorControls.name": "Door controls use the door interactions",
+  "midi-qol-world.Settings.doorControls.hint": "A player's click on a door's control opens or closes it as the Open and Close interactions do: the creature must be within reach, it takes the free object interaction in combat, and the door's trap and rules go off for that creature. A player with no creature on the scene gets Foundry's own click. Off: Foundry's click for every door (its trap and rules still go off).",
   "midi-qol-world.Settings.oneAttempt.name": "One attempt at each lock",
   "midi-qol-world.Settings.oneAttempt.hint": "Each character gets one try at picking or forcing a lock, and at finding or disarming its trap. Off: any number of tries.",
   "midi-qol-world.Settings.jamLocks.name": "Failed picks jam locks",

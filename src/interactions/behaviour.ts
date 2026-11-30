@@ -114,7 +114,8 @@ appliers.set("show", async (doc, params) => {
     if (hidden !== (target as unknown as { hidden: boolean }).hidden) await target.update({ hidden });
   }
 });
-appliers.set("door", async (doc, params) => {
+// The door's own events follow (doors.ts: its updateWall), for the creature that acted
+appliers.set("door", async (doc, params, _user, extra) => {
   const wall = sameScene(doc, params.door);
   if (!(wall instanceof WallDocument) || !wall.door) return;
   const states = CONST.WALL_DOOR_STATES;
@@ -122,7 +123,7 @@ appliers.set("door", async (doc, params) => {
   // follow: open while the object is on, locked while it is "locked", else closed
   const followed = objectState(doc).value === "locked" ? states.LOCKED : stateOn(doc) ? states.OPEN : states.CLOSED;
   const ds = params.state === "follow" ? followed : params.state === "toggle" ? (wall.ds === states.OPEN ? states.CLOSED : states.OPEN) : named[String(params.state)];
-  if (ds !== undefined && ds !== wall.ds) await wall.update({ ds });
+  if (ds !== undefined && ds !== wall.ds) await wall.update({ ds }, { midiOpener: typeof extra?.token === "string" ? extra.token : undefined } as never);
 });
 appliers.set("texture", async (doc, params) => {
   const tile = params.tile ? sameScene(doc, params.tile) : doc;
@@ -175,7 +176,8 @@ function sceneAction(key: string) {
   return async (run: ActionRun) => {
     const doc = run.found.document as SceneDoc;
     if (run.found.home !== "object" || !doc?.uuid) return undefined;
-    const result = await asGM<{ from?: string, to?: string, object?: string } | undefined>("objectAction", { object: doc.uuid, key, action: run.action as Record<string, unknown> });
+    const token = (run.context.event as { by?: string } | undefined)?.by ?? (run.context.actor ? tokenOf(run.context.actor, doc)?.uuid : undefined);
+    const result = await asGM<{ from?: string, to?: string, object?: string } | undefined>("objectAction", { object: doc.uuid, key, action: run.action as Record<string, unknown>, extra: { token } });
     if (key === "objectState" && result?.object && result.from !== result.to) {
       const changed = fromUuidSync(result.object) as SceneDoc | null;
       Hooks.callAll("midi-qol-world.objectState", { object: changed, from: result.from, to: result.to, actor: run.context.actor });

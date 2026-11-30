@@ -14,7 +14,7 @@ export function registerSettings() {
       [PROVIDERS.own]: `${MODULE_ID}.Settings.lootProvider.own`
     }
   });
-  for (const [key, initial] of [["doors", true], ["attackObjects", true], ["oneAttempt", false], ["jamLocks", false]] as const) {
+  for (const [key, initial] of [["doors", true], ["doorControls", true], ["attackObjects", true], ["oneAttempt", false], ["jamLocks", false]] as const) {
     game.settings.register(MODULE_ID, key, {
       name: `${MODULE_ID}.Settings.${key}.name`, hint: `${MODULE_ID}.Settings.${key}.hint`,
       scope: "world", config: true, type: Boolean, default: initial
