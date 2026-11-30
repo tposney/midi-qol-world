@@ -446,6 +446,10 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
 
   const lock = document.createElement("fieldset");
   lock.dataset.midiLock = prefix;
+  // A holder with no state of its own (a container; a door has its door state): closed, open or locked
+  if (!def.state) lock.append(foundry.applications.fields.createFormGroup({ label: label("state"),
+    input: foundry.applications.fields.createSelectInput({ name: name("state"), value: data.state ?? "closed",
+      options: (["closed", "open", "locked"] as const).map(value => ({ value, label: game.i18n.localize(`WALL.DoorStates.${value.toUpperCase()}`) })) } as never) }));
   lock.append(
     compactRow(label("dcs"), [label("lockDC"), numberInput(name("lockDC"), data.lockDC)], [label("forceDC"), numberInput(name("forceDC"), data.forceDC)]),
     compactRow(label("key"), textInput(name("key"), data.key, label("keyHint")), [label("spiked"), checkInput(name("spiked"), data.spiked)]));
@@ -476,7 +480,7 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
   if (status.length) trapSet.append(statusLine(status.join(" · "), { label: label("reset"), onClick: () => set({ "trap.found": [], "trap.disarmed": false }) }));
 
   return {
-    lock: { fieldset: lock, label: label("toggleLock"), on: num(data.lockDC) !== undefined || num(data.forceDC) !== undefined || !!data.key || !!data.spiked || !!data.broken || !!data.jammed },
+    lock: { fieldset: lock, label: label("toggleLock"), on: data.state === "locked" || num(data.lockDC) !== undefined || num(data.forceDC) !== undefined || !!data.key || !!data.spiked || !!data.broken || !!data.jammed },
     trap: { fieldset: trapSet, label: label("toggleTrap"), on: num(trap.findDC) !== undefined || num(trap.disarmDC) !== undefined || !!trap.item || !!trap.notes || num(trap.band) !== undefined || trap.trigger === "tamper" }
   };
 }

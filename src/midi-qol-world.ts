@@ -15,6 +15,7 @@ import { behaviourApi, registerObjectBehaviour, registerObjectBehaviourType } fr
 import { addBehaviour, OBJECT_BEHAVIOURS, registerBehaviours } from "./interactions/objectBehaviours.js";
 import { registerShieldDrop } from "./interactions/shield.js";
 import { registerPickpocket } from "./interactions/pickpocket.js";
+import { registerCarried } from "./carried.js";
 import { registerTraps, trapActor, trapAnimationFlags } from "./interactions/traps.js";
 import { partPath, RECORD } from "./interactions/record.js";
 import { setupSocket } from "./socket.js";
@@ -57,6 +58,7 @@ Hooks.once("setup", () => {
   registerGround();
   registerShieldDrop();
   registerPickpocket();
+  registerCarried();
   game.modules.get(MODULE_ID)!.api = {
     locks: locksApi, traps: { actor: trapActor, animationFlags: trapAnimationFlags }, behaviour: { ...behaviourApi, behaviours: OBJECT_BEHAVIOURS, add: addBehaviour }, objects: objectsApi, targets: { world: worldTargetApi },
     use: (ref: unknown, options?: { ask?: boolean }) => useObject(ref, undefined, options),

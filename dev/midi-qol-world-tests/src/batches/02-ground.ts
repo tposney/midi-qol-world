@@ -1,9 +1,10 @@
-import { MOD, api, doc, globals, openApp, testMessage, until, wait, settingsFor } from '../helpers.js';
+import { MOD, api, doc, globals, openApp, testMessage, until, wait, settingsFor, player2, playerDo } from '../helpers.js';
 
 const PREFIX = 'World 2 ';
 const PICK_UP = 'midi-qol-world.pickUp';
 const TAKE = 'midi-qol-world.take';
 const LOCK = 'midi-qol-world.container';
+const CARRIED = 'midi-qol-world.carriedContainer';
 
 export function registerGroundTests(quench: any) {
     quench.registerBatch('quench.midi-qol-world.ground', (context: any) => {
@@ -40,6 +41,15 @@ export function registerGroundTests(quench: any) {
             return box;
         }
 
+        /** A container actor1 carries, a gem and a rope in it, 30 gp */
+        async function carriedChest(lock = {}) {
+            const [box] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Strongbox`, type: 'container', system: { currency: { gp: 30 } },
+                flags: { 'midi-qol-world': { interactable: { lock } } } }]);
+            await me.actor.createEmbeddedDocuments('Item', [
+                { name: `${PREFIX}Gem`, type: 'loot', system: { container: box.id } },
+                { name: `${PREFIX}Rope`, type: 'equipment', system: { container: box.id } }]);
+            return box;
+        }
         describe('2. Items on the Ground Tests', function (this: any) {
             before(async function (this: any) {
                 me = doc('actor1');
@@ -232,6 +242,59 @@ export function registerGroundTests(quench: any) {
                 turn = MidiQOL.economy.budget(me.actor, 'action');
                 assert.isTrue(!!turn.counters.objectInteraction, 'the free object interaction');
                 assert.isFalse(turn.exhausted, 'the action not');
+            });
+
+            it('2.8 a carried container keeps its lock: Pick and Force offered on it where it is carried; picked, it is closed; the GM sees inside; its Lock tab has a State choice', async function (this: any) {
+                await testMessage('2.8', 'carried container lock');
+                this.timeout(40000);
+                const box = await carriedChest({ lockDC: 5, forceDC: 15, state: 'locked' });
+                assert.equal(api().locks.state(CARRIED, box), 'locked', 'its lock travelled with it');
+                assert.isTrue(box.system.canViewContents, 'the GM sees inside');
+                assert.ok(offer(box, `${CARRIED}.pick`), 'Pick the lock offered on the carried container');
+                assert.ok(offer(box, `${CARRIED}.force`), 'Force offered');
+                const [tools] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Thieves' Tools`, type: 'tool', system: { type: { value: '', baseItem: 'thief' }, ability: 'dex', proficient: 1 } }]);
+                const random = CONFIG.Dice.randomUniform;
+                CONFIG.Dice.randomUniform = () => 0.001;
+                cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+                const fastForward = [...(MidiQOL.configSettings().gmAutoFastForward ?? [])];
+                MidiQOL.configSettings().gmAutoFastForward = [...new Set([...fastForward, 'tool', 'skill', 'check'])];
+                cleanup.push(() => { MidiQOL.configSettings().gmAutoFastForward = fastForward; });
+                assert.isTrue((await MidiQOL.interactions.run(`${CARRIED}.pick`, me, box)).done, 'picked');
+                assert.ok(await until(() => api().locks.state(CARRIED, box) === 'closed'), 'unlocked');
+                const app = settingsFor(box);
+                await app.render({ force: true });
+                cleanup.push(() => app.close());
+                assert.ok(await until(() => app.element?.querySelector("[name='flags.midi-qol-world.interactable.lock.state']")), 'the State choice');
+                const state = app.element.querySelector("[name='flags.midi-qol-world.interactable.lock.state']") as HTMLSelectElement;
+                assert.deepEqual(Array.from(state.options).map(o => o.value), ['closed', 'open', 'locked']);
+                assert.equal(state.value, 'closed');
+                state.value = 'locked';
+                await app.submit();
+                assert.ok(await until(() => api().locks.state(CARRIED, box) === 'locked'), 'locked again from the settings');
+                await me.actor.deleteEmbeddedDocuments('Item', [tools.id]);
+            });
+
+            it('2.9 (Player2) a locked carried container: its owner can\'t see or reach its contents, its sheet says so; unlocked with the key, it can', async function (this: any) {
+                await testMessage('2.9', 'locked contents, as the player');
+                if (!player2()?.active) return this.skip();
+                this.timeout(60000);
+                const box = await carriedChest({ key: `${PREFIX}Key`, state: 'locked' });
+                await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Key`, type: 'loot' }]);
+                const gem = mine('Gem');
+                await wait(500);
+                assert.isFalse(await playerDo('canViewContents', { uuid: box.uuid }), 'the player sees nothing in it');
+                assert.isFalse(await playerDo('docUpdate', { uuid: gem.uuid, changes: { 'system.container': null } }), 'taking the gem out refused');
+                assert.equal(mine('Gem').system.container, box.id, 'still inside');
+                assert.isFalse(await playerDo('docDelete', { uuid: gem.uuid }), 'deleting it refused');
+                assert.isFalse(await playerDo('docUpdate', { uuid: box.uuid, changes: { 'system.currency.gp': 0 } }), 'its coins refused');
+                const sheet = await playerDo('sheetCheck', { uuid: box.uuid, selector: '[data-midi-world-locked]' });
+                assert.isTrue(sheet.has, 'the sheet says it is locked');
+                assert.notInclude(sheet.tabs, 'contents', 'no Contents tab');
+                const unlocked = await playerDo('interact', { id: `${CARRIED}.unlock`, subject: me.uuid, target: box.uuid });
+                assert.isTrue(unlocked.done, unlocked.reason ?? 'unlocked');
+                assert.ok(await until(() => api().locks.state(CARRIED, box) === 'closed'), 'unlocked with the key');
+                assert.isTrue(await playerDo('canViewContents', { uuid: box.uuid }), 'now the player sees inside');
+                assert.isTrue(await playerDo('docUpdate', { uuid: gem.uuid, changes: { 'system.container': null } }), 'and takes the gem out');
             });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });
