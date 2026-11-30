@@ -111,13 +111,13 @@ export function registerHiddenTests(quench: any) {
           const c = centre(near);
           const [prcOnly, insight] = await create("Tile", [
             { x: c.x + 30, y: c.y, width: 50, height: 50, hidden: true, texture: { src: "icons/svg/chest.svg" }, flags: { "midi-qol-world": { interactable: { search: { dc: 5 } } } } },
-            { x: c.x - 80, y: c.y, width: 50, height: 50, hidden: true, texture: { src: "icons/svg/book.svg" }, flags: { "midi-qol-world": { interactable: { search: { dc: 5, skills: ["ins"] } } } } }
+            { x: c.x - 80, y: c.y, width: 50, height: 50, hidden: true, texture: { src: "icons/svg/book.svg" }, flags: { "midi-qol-world": { interactable: { search: { dc: 5, skills: ["inv"] } } } } }
           ]);
           const found: string[] = [];
-          MQ().services.register("searchables", "testW6.contributor", { candidates: () => [{ id: "testW6.clue", label: "a clue", dc: 8, skills: ["ins"], found: () => { found.push("clue"); } }] });
+          MQ().services.register("searchables", "testW6.contributor", { candidates: () => [{ id: "testW6.clue", label: "a clue", dc: 8, skills: ["inv"], found: () => { found.push("clue"); } }] });
           cleanup.push(() => MQ().services.unregister?.("searchables", "testW6.contributor"));
           dice(0.001);
-          await search({ skill: "ins" });
+          await search({ skill: "inv" });
           assert.isTrue(prcOnly.hidden, "Perception only: Insight doesn't find it");
           assert.isFalse(insight.hidden, "Insight listed: found");
           assert.deepEqual(found, ["clue"], "the module's candidate found");
@@ -190,7 +190,7 @@ export function registerHiddenTests(quench: any) {
           this.timeout(20000);
           const p = centre(me);
           const [tile] = await create("Tile", [{ x: p.x + 50, y: p.y + 50, width: 50, height: 50, hidden: true, texture: { src: "icons/svg/chest.svg" },
-            flags: { "midi-qol-world": { interactable: { search: { dc: 12, skills: ["ins"] } } } } }]);
+            flags: { "midi-qol-world": { interactable: { search: { dc: 12, skills: ["inv"] } } } } }]);
           await settingsFor(tile).render({ force: true });
           cleanup.push(() => settingsFor(tile).close());
           await settle(600);
@@ -198,14 +198,14 @@ export function registerHiddenTests(quench: any) {
           assert.ok(fieldset, "the fieldset");
           const dc = fieldset.querySelector("[name='flags.midi-qol-world.interactable.search.dc']");
           assert.equal(dc.value, "12");
-          assert.deepEqual([...fieldset.querySelector("multi-select").value], ["ins"]);
+          assert.deepEqual([...fieldset.querySelector("multi-select").value], ["inv"]);
           assert.isFalse(fieldset.hidden, "shown: the Hidden toggle on");
           assert.isTrue(settingsFor(tile).element.querySelector("[data-midi-part-toggle='10']").checked);
           dc.value = "15";
           await settingsFor(tile).submit();
           await settle(400);
           assert.equal(tile.flags["midi-qol-world"].interactable.search.dc, 15, "saved");
-          assert.deepEqual(tile.flags["midi-qol-world"].interactable.search.skills, ["ins"], "skills kept");
+          assert.deepEqual(tile.flags["midi-qol-world"].interactable.search.skills, ["inv"], "skills kept");
         });
 
         // A tile chest 20 ft away (at the far orc), a lock holder with its data on the tile itself
@@ -246,6 +246,10 @@ export function registerHiddenTests(quench: any) {
         it("6.7 a control on the canvas for an object the acting token can use; using it lists what can be done and does the choice; none without a token", async function (this: any) {
           await testMessage("6.7", "canvas controls");
           this.timeout(20000);
+          // Controls are drawn on the token layer: the user's layer put back afterwards
+          const layer = canvas!.activeLayer;
+          canvas!.tokens!.activate();
+          cleanup.push(() => { if (layer && layer !== canvas!.tokens) (layer as any).activate(); });
           canvas!.tokens!.releaseAll();
           me.object.control({ releaseOthers: true });
           cleanup.push(() => canvas!.tokens!.releaseAll());

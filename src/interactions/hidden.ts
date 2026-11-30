@@ -11,7 +11,7 @@ import { accessOf, partOf, partPath } from "./record.js";
  */
 
 /** The 2024 Search's skills (a candidate says which of them can find it) */
-const SEARCH_SKILLS = ["prc", "ins", "med", "sur"] as const;
+const SEARCH_SKILLS = ["prc", "inv"] as const;
 
 const say = (key: string, data?: Record<string, string>) => (data ? game.i18n?.format(`${MODULE_ID}.${key}`, data) : game.i18n?.localize(`${MODULE_ID}.${key}`)) ?? key;
 const skillLabel = (skill: string) => {
