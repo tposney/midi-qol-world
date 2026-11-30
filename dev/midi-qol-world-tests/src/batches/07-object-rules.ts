@@ -260,6 +260,11 @@ export function registerObjectRuleTests(quench: any) {
           const npc = offered("actor.npc");
           assert.isTrue(npc.has("attacks") && npc.has("hit"), "an actor's: midi's events");
           assert.isFalse(npc.has("object.opened"), "not an object's");
+          const editor = new (globalThis as any).MidiQOL.apps.EntryEditor(wall, { view: "sentence" });
+          await editor.render({ force: true });
+          cleanup.push(() => editor.close());
+          await waitFor(() => !!editor.element, 3000);
+          assert.isNull(editor.element.querySelector("[data-midi-object-settings]"), "no settings button in the rule editor");
           const off = (globalThis as any).MidiQOL.entries.registerTriggers("object.door", ["w7.knocked"]);
           assert.isTrue(offered("object.door").has("w7.knocked"), "a module's trigger added");
           off();
