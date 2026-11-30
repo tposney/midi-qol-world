@@ -2,7 +2,7 @@ import type { InteractionOffer, InteractionResult, InteractionTarget } from "@mi
 import { interactionsOn, MODULE_ID, setting } from "../constants.js";
 import { DOOR_LOCK } from "./doors.js";
 import { searchFlag, stillHidden } from "./hidden.js";
-import { isWorldTargetable, toggleWorldTarget } from "./worldTarget.js";
+import { isWorldTargetable, toggleWorldTarget, worldTarget } from "./worldTarget.js";
 
 /*
  * Using an object from the canvas: a control on each placeable the user's creature has an interaction for, as a door
@@ -30,16 +30,20 @@ export function actingToken(): TokenDocument.Implementation | undefined {
   return canvas?.scene?.tokens.find(t => !!character && t.actor === character) as TokenDocument.Implementation | undefined;
 }
 
-/** Asks which of several: a button each (one not possible now is listed with its reason) */
-async function choose(offers: InteractionOffer[]): Promise<string | undefined> {
+/** The list's own entry: target the object (world target), or stop targeting it */
+export const TARGET_CHOICE = `${MODULE_ID}.target`;
+
+/** Asks which of several: a button each (one not possible now is listed with its reason); Target for an object that can be one */
+async function choose(offers: InteractionOffer[], doc?: unknown): Promise<string | undefined> {
   const doable = offers.filter(o => !o.reason);
   const refused = offers.filter(o => o.reason);
   const escape = foundry.utils.escapeHTML;
   const content = refused.length ? `<ul class="midi-qol-faint">${refused.map(o => `<li>${escape(o.label)}: ${escape(o.reason!)}</li>`).join("")}</ul>` : "";
-  if (!doable.length) { ui.notifications?.warn(refused[0]?.reason ?? say("midi-qol.Interactions.Reason.unknown")); return undefined; }
+  const target = isWorldTargetable(doc) ? [{ action: TARGET_CHOICE, label: say(`${MODULE_ID}.Use.${worldTarget() === doc ? "untarget" : "target"}`), icon: "fa-solid fa-crosshairs" }] : [];
+  if (!doable.length && !target.length) { ui.notifications?.warn(refused[0]?.reason ?? say("midi-qol.Interactions.Reason.unknown")); return undefined; }
   const picked = await foundry.applications.api.DialogV2.wait({
     window: { title: say("midi-qol.Interactions.Title") }, content, rejectClose: false,
-    buttons: doable.map(o => ({ action: o.id, label: o.label, icon: o.icon }))
+    buttons: [...doable.map(o => ({ action: o.id, label: o.label, icon: o.icon })), ...target]
   } as never);
   return typeof picked === "string" ? picked : undefined;
 }
@@ -49,8 +53,9 @@ export async function useObject(ref: unknown, subject = actingToken(), { ask = f
   if (!subject) { ui.notifications?.warn(say(`${MODULE_ID}.Use.noToken`)); return undefined; }
   const offers = MidiQOL.interactions.available(subject, ref as never);
   const doable = offers.filter(o => !o.reason);
-  const id = !ask && doable.length === 1 && offers.length === 1 ? doable[0].id : await choose(offers);
+  const id = !ask && doable.length === 1 && offers.length === 1 ? doable[0].id : await choose(offers, ref);
   if (!id) return undefined;
+  if (id === TARGET_CHOICE) { await toggleWorldTarget(ref as never); return { done: true } as InteractionResult; }
   const result = await MidiQOL.interactions.run(id, subject, ref as never);
   if (!result.done && result.reason) ui.notifications?.warn(result.reason);
   return result;

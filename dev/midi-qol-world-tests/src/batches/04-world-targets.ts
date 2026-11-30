@@ -117,6 +117,32 @@ export function registerWorldTargetTests(quench: any) {
           assert.ok(await waitFor(() => !game.user!.getFlag("midi-qol-world" as any, "worldTarget" as any)), "cleared");
           assert.isUndefined(world().get());
         });
+
+        it("4.5 the interactions list (a right click on a door) has Target: it makes the door the world target; listed again, Stop targeting clears it", async function (this: any) {
+          await testMessage("4.5", "Target entry");
+          this.timeout(20000);
+          cleanup.push(await withSetting("doors", true));
+          const door = await doorBeside();
+          me.object.control({ releaseOthers: true });
+          cleanup.push(() => canvas!.tokens!.releaseAll());
+          // The newest list's (an earlier one may still be closing)
+          const button = (action: string) => (Array.from(document.querySelectorAll(`.application button[data-action='${action}']`)).at(-1) ?? null) as HTMLButtonElement | null;
+          cleanup.push(async () => { for (const app of foundry.applications.instances.values()) if ((app as any).constructor.name === "DialogV2" && (app as any).rendered) await (app as any).close(); });
+          const listed = api().use(door, { ask: true });
+          assert.ok(await waitFor(() => !!button("midi-qol-world.target"), 4000), "the list, with Target");
+          assert.include(button("midi-qol-world.target")!.textContent, "Target");
+          assert.ok(button("midi-qol-world.door.open"), "with the door's own interactions");
+          button("midi-qol-world.target")!.click();
+          assert.isTrue((await listed)?.done);
+          assert.ok(await waitFor(() => world().get() === door, 3000), "the door is the world target");
+          await waitFor(() => !button("midi-qol-world.target"), 3000);
+          const again = api().use(door, { ask: true });
+          assert.ok(await waitFor(() => !!button("midi-qol-world.target"), 4000), "listed again");
+          assert.include(button("midi-qol-world.target")!.textContent, "Stop targeting");
+          button("midi-qol-world.target")!.click();
+          await again;
+          assert.ok(await waitFor(() => world().get() === undefined, 3000), "cleared");
+        });
       });
     },
     { displayName: "Midi QOL World 4. World Target Tests" }
