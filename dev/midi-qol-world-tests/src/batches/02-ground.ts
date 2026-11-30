@@ -153,6 +153,84 @@ export function registerGroundTests(quench: any) {
                 assert.equal(lock.querySelector("[name='flags.midi-qol-world.interactable.lock.lockDC']")?.value, '12');
                 assert.ok(details.querySelector(`[data-midi-trap='${LOCK}']`), 'the trap part');
             });
+
+            it('2.6 dropping a shield: offered for an equipped shield; it goes on the ground in the creature\'s space (an Item Piles pile, or the module\'s ground item without Item Piles\' dropping) and out of its inventory; Utilize, or the object interaction with the house rule', async function (this: any) {
+                await testMessage('2.6', 'drop shield');
+                this.timeout(30000);
+                const DROP = 'midi-qol-world.dropShield';
+                const giveShield = async () => {
+                    const [shield] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Shield`, type: 'equipment', system: { type: { value: 'shield' }, equipped: true, armor: { value: 2 } } }]);
+                    return shield;
+                };
+                const shield = await giveShield();
+                const offers = () => offered(me).filter((o: any) => o.id.startsWith(DROP));
+                assert.deepEqual(offers().map((o: any) => o.label), [`Drop ${PREFIX}Shield`], 'offered for the equipped shield');
+                const pilesBefore = new Set(canvas.scene.tokens.map((t: any) => t.id));
+                const itemPiles = game.modules.get('item-piles')?.active && game.settings.get('item-piles', 'enableDroppingItems');
+                const result = await MidiQOL.interactions.run(`${DROP}#${shield.id}`, me, me);
+                assert.isTrue(result.done, result.reason);
+                assert.notOk(mine('Shield'), 'out of its inventory');
+                if (itemPiles) {
+                    const pile = canvas.scene.tokens.find((t: any) => !pilesBefore.has(t.id));
+                    assert.ok(pile, 'an Item Piles pile');
+                    cleanup.push(() => pile.delete());
+                    await until(() => pile.actor?.items.size, { timeout: 5000 });
+                    assert.deepEqual(pile.actor.items.map((i: any) => i.name), [`${PREFIX}Shield`], 'the shield in it');
+                    assert.equal(pile.x, me.x, 'in its space');
+                    assert.equal(pile.y, me.y);
+                    // Without Item Piles' dropping: the module's own ground item
+                    await game.settings.set('item-piles', 'enableDroppingItems', false);
+                    cleanup.push(() => game.settings.set('item-piles', 'enableDroppingItems', true));
+                    const second = await giveShield();
+                    assert.isTrue((await MidiQOL.interactions.run(`${DROP}#${second.id}`, me, me)).done);
+                }
+                const tile = canvas.scene.tiles.find((t: any) => ground().groundItem(t)?.name === `${PREFIX}Shield`);
+                assert.ok(tile, 'a ground item');
+                cleanup.push(async () => { await tile.delete(); await wait(300); });
+                assert.notOk(mine('Shield'), 'out of its inventory');
+                assert.isFalse(ground().groundItem(tile).system.equipped, 'no longer equipped');
+            });
+
+            it('2.7 in combat dropping a shield takes the Utilize action; with the house rule, the free object interaction instead', async function (this: any) {
+                await testMessage('2.7', 'drop shield cost');
+                this.timeout(30000);
+                const DROP = 'midi-qol-world.dropShield';
+                const { Combat } = globals();
+                const saved = game.settings.get(MOD, 'shieldDropFree');
+                cleanup.push(() => game.settings.set(MOD, 'shieldDropFree', saved));
+                const before = new Set(canvas.scene.tokens.map((t: any) => t.id));
+                const beforeTiles = new Set(canvas.scene.tiles.map((t: any) => t.id));
+                cleanup.push(async () => {
+                    for (const t of canvas.scene.tokens.filter((t: any) => !before.has(t.id))) await t.delete();
+                    for (const t of canvas.scene.tiles.filter((t: any) => !beforeTiles.has(t.id))) await t.delete();
+                    await wait(300);
+                });
+                const fight = async () => {
+                    const [combat] = await Combat.createDocuments([{ scene: canvas.scene.id, active: true }]);
+                    await combat.createEmbeddedDocuments('Combatant', [{ tokenId: me.id, sceneId: canvas.scene.id, actorId: me.actorId }]);
+                    await combat.startCombat();
+                    await wait(400);
+                    return combat;
+                };
+                const drop = async () => {
+                    const [shield] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Shield`, type: 'equipment', system: { type: { value: 'shield' }, equipped: true } }]);
+                    return MidiQOL.interactions.run(`${DROP}#${shield.id}`, me, me);
+                };
+                await game.settings.set(MOD, 'shieldDropFree', false);
+                let combat = await fight();
+                assert.isTrue((await drop()).done);
+                let turn = MidiQOL.economy.budget(me.actor, 'action');
+                assert.isTrue(turn.exhausted, 'the Utilize action');
+                assert.notOk(turn.counters.objectInteraction, 'not the object interaction');
+                await combat.delete();
+                await game.settings.set(MOD, 'shieldDropFree', true);
+                combat = await fight();
+                cleanup.push(() => combat.delete());
+                assert.isTrue((await drop()).done);
+                turn = MidiQOL.economy.budget(me.actor, 'action');
+                assert.isTrue(!!turn.counters.objectInteraction, 'the free object interaction');
+                assert.isFalse(turn.exhausted, 'the action not');
+            });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });
 }

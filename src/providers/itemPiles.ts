@@ -7,6 +7,8 @@ import type { ItemPilesAPI, LootProvider } from "../types.js";
 
 const itemPiles = () => (game as unknown as { itempiles?: { API?: ItemPilesAPI } }).itempiles;
 export const itemPilesActive = () => !!game.modules.get("item-piles")?.active && !!itemPiles()?.API;
+/** Item Piles handles items dropped on the canvas: active, with its Enable dropping items setting on */
+export const itemPilesDrops = () => itemPilesActive() && game.settings.get("item-piles" as never, "enableDroppingItems" as never) !== false;
 const api = () => itemPiles()!.API!;
 
 export const isPile = (token: unknown) => itemPilesActive() && !!token && api().isValidItemPile(token);

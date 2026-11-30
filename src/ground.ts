@@ -1,5 +1,5 @@
 import { MODULE_ID, t } from "./constants.js";
-import { itemPilesActive } from "./providers/itemPiles.js";
+import { itemPilesDrops } from "./providers/itemPiles.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "./socket.js";
 import { lockConfigParts, lockableFor, lockState, registerLockable } from "./interactions/locks.js";
 import { chooseToTake, moveCurrency, moveItems, reportTaken } from "./transfer.js";
@@ -110,7 +110,7 @@ async function takeFrom({ subjectUuid, tileUuid, itemIds, currency }: TakeFromRe
 }
 
 /** Item Piles not active, a drop on the map off any token: the module's; otherwise left to others */
-export function onDropCanvasData(canvas: foundry.canvas.Canvas, data: DropData, { itemPiles = itemPilesActive() }: { itemPiles?: boolean } = {}) {
+export function onDropCanvasData(canvas: foundry.canvas.Canvas, data: DropData, { itemPiles = itemPilesDrops() }: { itemPiles?: boolean } = {}) {
   if (data?.type !== "Item" || !data.uuid || itemPiles) return true;
   if (game.modules.get("midi-qol")?.active && game.settings.get("midi-qol", "DragDropTarget")) return true;
   if (canvas.tokens!.placeables.some(token => token.bounds?.contains(data.x, data.y))) return true;

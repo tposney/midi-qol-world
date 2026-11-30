@@ -13,6 +13,7 @@ import { drawObjectControls, objectControls, setupObjectControls, useObject } fr
 import { registerHidden } from "./interactions/hidden.js";
 import { behaviourApi, registerObjectBehaviour, registerObjectBehaviourType } from "./interactions/behaviour.js";
 import { addBehaviour, OBJECT_BEHAVIOURS, registerBehaviours } from "./interactions/objectBehaviours.js";
+import { registerShieldDrop } from "./interactions/shield.js";
 import { registerTraps, trapActor, trapAnimationFlags } from "./interactions/traps.js";
 import { partPath, RECORD } from "./interactions/record.js";
 import { setupSocket } from "./socket.js";
@@ -53,6 +54,7 @@ Hooks.once("setup", () => {
   setupObjectControls();
   registerLoot();
   registerGround();
+  registerShieldDrop();
   game.modules.get(MODULE_ID)!.api = {
     locks: locksApi, traps: { actor: trapActor, animationFlags: trapAnimationFlags }, behaviour: { ...behaviourApi, behaviours: OBJECT_BEHAVIOURS, add: addBehaviour }, objects: objectsApi, targets: { world: worldTargetApi },
     use: (ref: unknown, options?: { ask?: boolean }) => useObject(ref, undefined, options),
