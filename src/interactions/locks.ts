@@ -2,7 +2,7 @@ import type { ConfigPart, InteractionContext, InteractionDefinition, Interaction
 import { MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
-import { ensureTrapActor, trapCopiesOf } from "./traps.js";
+import { ensureTrapActor, trapActor, trapCopiesOf } from "./traps.js";
 import { LOCK_EVENTS, runObjectEvent } from "./behaviour.js";
 import { TRAP_BANDS, trapActivityFor } from "../logic.js";
 
@@ -172,11 +172,31 @@ async function whisperNotes(trap: Trap | undefined, key: "notesFound" | "notesTr
     content: `<p>${say(lockKey(key), { name })}</p><p>${foundry.utils.escapeHTML(notes)}</p>` });
 }
 
+/**
+ * A trap's item: by its uuid; one on a traps actor that is gone (rebuilt), the current traps actor's item with that id
+ * (its own traps keep fixed ids)
+ */
+export function trapItem(uuid: string | undefined): Item.Implementation | undefined {
+  if (!uuid) return undefined;
+  const found = fromUuidSync(uuid);
+  if (found instanceof Item) return found as Item.Implementation;
+  const parts = foundry.utils.parseUuid(uuid) as { embedded?: string[], primaryType?: string } | undefined;
+  const [kind, id] = parts?.embedded ?? [];
+  if (parts?.primaryType !== "Actor" || kind !== "Item" || !id) return undefined;
+  return trapActor()?.items.get(id) as Item.Implementation | undefined;
+}
+
 /** The holder's trap goes off on the creature: its item's activity used on it (a TrapWorkflow, on the GM), once unless it resets */
 export async function triggerTrap(prefix: string, target: InteractionTarget, token: TokenDocument.Implementation | undefined) {
   const def = lockables.get(prefix);
   const trap = def && lockData(def, target).trap;
   if (!def || !trap || trap.disarmed) return;
+  // Its item gone: the GM told, the trap not spent (a compendium's item is checked when it is used)
+  if (trap.item && !trap.item.startsWith("Compendium.") && !trapItem(trap.item)) {
+    await ChatMessage.create({ whisper: game.users!.filter(u => u.isGM).map(u => u.id!),
+      content: `<p>${say(lockKey("trapItemMissing"), { name: (target as { name?: string }).name || say(textKey(def, "trapLabel")), item: trap.item })}</p>` });
+    return;
+  }
   await whisperNotes(trap, "notesTriggered", token?.name ?? "");
   if (!trap.resets) await updateLockable(prefix, target, { [TRAP("disarmed")]: true });
   if (token?.actor) await runObjectEvent(LOCK_EVENTS.trapTriggered, target as unknown as Parameters<typeof runObjectEvent>[1], token.actor, { by: token.uuid });
@@ -197,7 +217,7 @@ const TRAP_SOURCE = "trapSource";
  * other through a copy on it, refreshed when the item changes), its activity for the band it is set for, else the creature's level
  */
 export async function gmRunTrapItem(itemUuid: string, tokenUuid: string, band?: number): Promise<void> {
-  const source = await fromUuid(itemUuid);
+  const source = trapItem(itemUuid) ?? await fromUuid(itemUuid);
   const token = fromUuidSync(tokenUuid) as TokenDocument.Implementation | null;
   if (!(source instanceof Item) || !token?.object) return;
   const actor = await ensureTrapActor();

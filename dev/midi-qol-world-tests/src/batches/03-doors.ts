@@ -227,6 +227,25 @@ export function registerDoorTests(quench: any) {
           assert.ok(await waitFor(() => copies().length === 0, 5000), "deleting the item deleted its copy");
         });
 
+        it("3.19 a trap's item on a traps actor that is gone (rebuilt): the current traps actor's item with that id; an item that is gone: the GM told, the trap still armed", async function (this: any) {
+          await testMessage("3.19", "trap item gone");
+          this.timeout(30000);
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          const random = CONFIG.Dice.randomUniform;
+          CONFIG.Dice.randomUniform = () => 0.999;
+          cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+          const rebuilt = await makeDoor({ trap: { item: "Actor.wGoneTrapsActr0.Item.mqwTrapShock0000", band: 1 } });
+          await run("open", rebuilt);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === Math.max(0, hp - 1), 8000), `the current Electric Shock used (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
+          CONFIG.Dice.randomUniform = random;
+          const before = new Set(game.messages!.map((m: any) => m.id));
+          const gone = await makeDoor({ trap: { item: "Item.wGoneTrapItem000" } });
+          await run("open", gone);
+          assert.ok(await waitFor(() => game.messages!.some((m: any) => !before.has(m.id) && m.whisper?.length && m.content.includes("no longer exists")), 5000), "the GM told");
+          assert.notOk(gone.flags["midi-qol-world"].interactable.trap.disarmed, "still armed");
+        });
+
         it("3.16 a trap set for a band uses it whoever opens the door; the config's Level band dropdown: automatic or a band, saved", async function (this: any) {
           await testMessage("3.16", "trap band");
           this.timeout(30000);
