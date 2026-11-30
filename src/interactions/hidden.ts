@@ -117,7 +117,24 @@ async function gmRevealSearchFind(data: { uuid: string, disposition: number }): 
   await doc.update(revealChanges(doc, data.disposition));
 }
 
+/** The kinds core hides from players with their own `hidden` */
+const HIDEABLE = ["Tile", "Token", "Drawing", "Note", "AmbientLight", "AmbientSound"] as const;
+/** A find DC given to a placeable that had none: hidden too (core's hidden is what keeps it from players until found) */
+function hideWithDc(doc: Placeable, changes: Record<string, unknown>) {
+  const dcPath = partPath("search", "dc");
+  const dc = foundry.utils.getProperty(changes, dcPath) ?? (changes as Record<string, unknown>)[dcPath];
+  if (typeof dc !== "number" || typeof searchFlag(doc)?.dc === "number") return;
+  if (foundry.utils.hasProperty(changes, "hidden")) return;
+  changes.hidden = true;
+}
+
 export function registerHidden() {
+  for (const type of HIDEABLE) {
+    Hooks.on(`preUpdate${type}` as never, ((doc: Placeable, changes: Record<string, unknown>) => hideWithDc(doc, changes)) as never);
+    Hooks.on(`preCreate${type}` as never, ((doc: Placeable, data: Record<string, unknown>) => {
+      if (typeof foundry.utils.getProperty(data, partPath("search", "dc")) === "number" && !foundry.utils.hasProperty(data, "hidden")) (doc as unknown as { updateSource(c: object): void }).updateSource({ hidden: true });
+    }) as never);
+  }
   MidiQOL.services.register("interactionAccess", `${MODULE_ID}.record`, { access: (target: InteractionTarget) => accessOf(target) }, { label: "Midi QOL World: the object's access part" });
   MidiQOL.services.register("searchables", `${MODULE_ID}.hiddenPlaceables`, hiddenPlaceables, { label: "Midi QOL World: hidden placeables with a find DC" });
   registerGMHandler("revealSearchFind", gmRevealSearchFind);

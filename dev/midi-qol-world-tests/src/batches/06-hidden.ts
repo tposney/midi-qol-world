@@ -164,6 +164,27 @@ export function registerHiddenTests(quench: any) {
           assert.isTrue(trap().disarmed, "spent");
         });
 
+        it("6.8 a find DC hides what it is given to: set in its settings (none before), the tile is hidden; the GM may show it again; created with one, it starts hidden", async function (this: any) {
+          await testMessage("6.8", "find DC hides");
+          this.timeout(20000);
+          const p = centre(me);
+          const [tile, made] = await create("Tile", [{ x: p.x + 50, y: p.y + 50, width: 50, height: 50, texture: { src: "icons/svg/chest.svg" } },
+            { x: p.x + 150, y: p.y + 50, width: 50, height: 50, texture: { src: "icons/svg/book.svg" }, flags: { "midi-qol-world": { interactable: { search: { dc: 11 } } } } }]);
+          assert.isTrue(made.hidden, "created with a find DC: hidden");
+          assert.isFalse(tile.hidden, "visible to start");
+          const app = settingsFor(tile);
+          await app.render({ force: true });
+          cleanup.push(() => app.close());
+          await waitFor(() => !!app.element?.querySelector("[name='flags.midi-qol-world.interactable.search.dc']"), 3000);
+          (app.element.querySelector("[name='flags.midi-qol-world.interactable.search.dc']") as HTMLInputElement).value = "14";
+          await app.submit();
+          assert.ok(await waitFor(() => tile.hidden === true, 3000), "given a find DC: hidden");
+          await tile.update({ hidden: false });
+          await settle(300);
+          assert.isFalse(tile.hidden, "the GM showed it: it stays shown");
+          assert.equal(tile.flags["midi-qol-world"].interactable.search.dc, 14, "its DC kept");
+        });
+
         it("6.5 a placeable's config has its find DC and skills (the Hidden part, on), saved with the form", async function (this: any) {
           await testMessage("6.5", "find DC fields");
           this.timeout(20000);
