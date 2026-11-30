@@ -407,8 +407,7 @@ export function registerObjectBehaviour() {
   MidiQOL.entries.registerTriggers("object.region", Object.values(REGION_EVENTS));
   for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"], ...Object.entries(REGION_EVENTS).map(([k, v]) => [v, k] as const),
     ...Object.entries(LOCK_EVENTS).map(([k, v]) => [v, k] as const)] as const)
-    MidiQOL.entries.registerEvent(id, { label: `${MODULE_ID}.Object.Event.${key}`, collect: collectFor(id),
-      wording: { label: `${MODULE_ID}.Object.Event.${key}`, group: "happens", only: "object" } });
+    MidiQOL.entries.registerEvent(id, { collect: collectFor(id), wording: { sentence: `${MODULE_ID}.Object.Event.${key}`, group: "happens", only: "object" } });
   for (const key of ["objectState", "show", "door", "texture", "reveal"])
     MidiQOL.entries.registerAction(key, sceneAction(key), { schema: { fields: SCHEMAS[key].fields }, label: SCHEMAS[key].label });
   MidiQOL.entries.registerAction("sound", soundAction, { schema: { fields: SCHEMAS.sound.fields }, label: SCHEMAS.sound.label });
