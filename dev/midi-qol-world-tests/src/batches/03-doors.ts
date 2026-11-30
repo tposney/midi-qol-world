@@ -172,8 +172,8 @@ export function registerDoorTests(quench: any) {
           const actor = api().traps.actor();
           const shock = actor.items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapShock0000");
           const level = me.actor.system.details.level ?? me.actor.system.details.cr ?? 1;
-          // Its bands' dice: 2d10, 4d10, 10d10, 18d10; every die a 1 and the save a 1
-          const dice = level <= 4 ? 2 : level <= 10 ? 4 : level <= 16 ? 10 : 18;
+          // Its bands' dice: 1d10, 3d10, 5d10, 7d10; every die a 1 and the save a 1
+          const dice = level <= 4 ? 1 : level <= 10 ? 3 : level <= 16 ? 5 : 7;
           const hp = me.actor.system.attributes.hp.value;
           cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
           const door = await makeDoor({ trap: { item: shock.uuid } });

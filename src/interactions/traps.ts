@@ -31,23 +31,27 @@ interface OwnTrap {
   status?: { id: string, seconds: number };
 }
 
-/** The module's own traps (16-character ids, a band per level range) */
+/** The save DC per band, and the attack bonus that hits as often (DC - 8): the same for every own trap */
+const BAND_DCS = [11, 13, 16, 20] as const;
+const band = (dice: readonly string[]): Band[] => dice.map((d, i) => ({ dc: BAND_DCS[i], bonus: BAND_DCS[i] - 8, dice: d }));
+
+/** The module's own traps (16-character ids, a band per level range): hurting, not instant death, for one creature */
 const OWN_TRAPS: readonly OwnTrap[] = [
   { id: "mqwTrapArrow0000", name: "Arrow Trap", img: "icons/weapons/ammunition/arrow-broadhead-glowing-orange.webp", type: "piercing", attack: "ranged",
     description: "A hidden crossbow or arrow slit fires at the creature that sets it off.",
-    bands: [{ bonus: 5, dice: "1d10" }, { bonus: 7, dice: "2d10" }, { bonus: 9, dice: "4d10" }, { bonus: 11, dice: "6d10" }] },
+    bands: band(["1d10", "2d10", "4d10", "6d10"]) },
   { id: "mqwTrapScythe000", name: "Scything Blade", img: "icons/weapons/sickles/scythe-crescent-steel.webp", type: "slashing", attack: "melee",
     description: "A blade swings out of the wall or ceiling at the creature that sets it off.",
-    bands: [{ bonus: 6, dice: "2d10" }, { bonus: 8, dice: "4d10" }, { bonus: 10, dice: "6d10" }, { bonus: 12, dice: "10d10" }] },
+    bands: band(["1d10", "3d10", "5d10", "7d10"]) },
   { id: "mqwTrapShock0000", name: "Electric Shock", img: "icons/magic/lightning/bolt-strike-blue.webp", type: "lightning", save: "con",
     description: "A charged plate or handle shocks the creature that touches it. Constitution save, half damage on a success.",
-    bands: [{ dc: 13, dice: "2d10" }, { dc: 15, dice: "4d10" }, { dc: 17, dice: "10d10" }, { dc: 19, dice: "18d10" }] },
+    bands: band(["1d10", "3d10", "5d10", "7d10"]) },
   { id: "mqwTrapBolt00000", name: "Lightning Bolt", img: "icons/magic/lightning/bolt-forked-large-blue.webp", type: "lightning", save: "dex",
     description: "A rune fires a bolt of lightning at the creature that sets it off. Dexterity save, half damage on a success.",
-    bands: [{ dc: 13, dice: "4d6" }, { dc: 15, dice: "8d6" }, { dc: 17, dice: "12d6" }, { dc: 19, dice: "16d6" }] },
+    bands: band(["2d6", "5d6", "9d6", "12d6"]) },
   { id: "mqwTrapGas000000", name: "Gas Cloud", img: "icons/magic/air/fog-gas-smoke-green.webp", type: "poison", save: "con",
     description: "A cloud of poison gas bursts out around the creature that sets it off. Constitution save: on a failure it takes the damage and is poisoned for 1 minute; on a success half the damage only.",
-    bands: [{ dc: 12, dice: "2d6" }, { dc: 14, dice: "4d6" }, { dc: 16, dice: "8d6" }, { dc: 18, dice: "12d6" }], status: { id: "poisoned", seconds: 60 } }
+    bands: band(["2d6", "4d6", "7d6", "10d6"]), status: { id: "poisoned", seconds: 60 } }
 ];
 
 const EFFECT_ID = "mqwTrapStatus000";
