@@ -273,6 +273,8 @@ export function registerObjectRuleTests(quench: any) {
           await run("open");
           assert.ok(await waitFor(() => said().includes("W7 opened") && light.hidden === false, 5000), "the opened rule: the light shown");
           assert.ok(await waitFor(() => said().includes("W7 sprung"), 6000), "the trap went off on opening: its rule");
+          // Its damage lands before the hit points are put back
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === Math.max(0, hp - 3), 8000), "its item's damage");
           await run("close");
           assert.ok(await waitFor(() => light.hidden === true, 5000), "the closed rule: the light hidden");
         });

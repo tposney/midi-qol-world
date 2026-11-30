@@ -25,6 +25,8 @@ export interface Trap {
   /** What it does: an item's uuid (a feature with a save, damage or attack activity), used on whoever sets it off */
   item?: string;
   resets?: boolean;
+  /** What sets it off: opening (default), or opening and tampering (a failed pick or force) */
+  trigger?: TrapTrigger;
   /** The level its item's bands are picked for (1, 5, 11, 17); unset, the level of the creature that sets it off */
   band?: number;
   /** Dispositions that have found it */
@@ -34,6 +36,8 @@ export interface Trap {
   notes?: string;
 }
 export type LockState = "open" | "closed" | "locked";
+export type TrapTrigger = "open" | "tamper";
+export const TRAP_TRIGGERS: readonly TrapTrigger[] = ["open", "tamper"];
 /** spiked: wedged shut (iron spikes); it won't open until forced, which pulls the spikes */
 export interface LockData { lockDC?: number, forceDC?: number, key?: string, broken?: boolean, spiked?: boolean, jammed?: boolean, state?: LockState, trap?: Trap,
   /** Who has tried what (actor uuids by action): with the One attempt rule each gets one try at each */
@@ -312,6 +316,8 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
   const trap = (c: InteractionContext) => data(c).trap;
   const armed = (c: InteractionContext) => { const t = trap(c); return !!t && !t.disarmed; };
   const found = (c: InteractionContext) => !!trap(c)?.found?.includes(c.subject.disposition);
+  // A failed pick or force sets off a trap that goes off when tampered with
+  const tampered = async (c: InteractionContext) => { if (armed(c) && trap(c)?.trigger === "tamper") await triggerTrap(prefix, c.target!, c.subject); };
   // Marked with who did it, and that its events are raised here (a door's updateWall doesn't raise them again)
   const update = (c: InteractionContext, changes: Record<string, unknown>) => updateLockable(prefix, c.target!, changes, { midiOpener: c.subject.uuid, midiEvents: true });
   const open = async (c: InteractionContext, extra: Record<string, unknown> = {}) => {
@@ -368,8 +374,11 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
       if (!roll) return false;
       const total = roll.total ?? 0;
       if (total >= dc) await update(c, stateChanges(def, c.target!, "closed"));
-      // Jam locks (the setting): a miss by 5 or more jams it
-      else if (jamLocks() && total <= dc - 5) await update(c, { [LOCK("jammed")]: true });
+      else {
+        // Jam locks (the setting): a miss by 5 or more jams it
+        if (jamLocks() && total <= dc - 5) await update(c, { [LOCK("jammed")]: true });
+        await tampered(c);
+      }
     } });
   // A locked one opens with its lock broken; a spiked one opens with the spikes pulled; a jammed one is no longer jammed
   action("force", { sight: false, cost: { action: 1 },
@@ -378,7 +387,7 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
       const dc = data(c).forceDC!;
       const roll = await skill(c, "ath", dc);
       if (!roll) return false;
-      if ((roll.total ?? 0) < dc) return;
+      if ((roll.total ?? 0) < dc) return tampered(c);
       await open(c, { ...(state(c) === "locked" ? { [LOCK("broken")]: true } : {}), ...(data(c).spiked ? { [LOCK("spiked")]: false } : {}),
         ...(data(c).jammed ? { [LOCK("jammed")]: false } : {}) });
     } });
@@ -452,12 +461,15 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
   const bandSelect = foundry.applications.fields.createSelectInput({ name: name("trap.band"), value: num(trap.band) === undefined ? "" : String(trap.band),
     options: trapBandOptions() } as never);
   bandSelect.dataset.dtype = "Number";
+  const triggerSelect = foundry.applications.fields.createSelectInput({ name: name("trap.trigger"), value: trap.trigger ?? "open",
+    options: TRAP_TRIGGERS.map(value => ({ value, label: label(`trigger.${value}`) })) } as never);
   const notes = document.createElement("textarea");
   Object.assign(notes, { name: name("trap.notes"), rows: 2, value: trap.notes ?? "", placeholder: label("notesHint") });
   trapSet.append(
     compactRow(label("dcs"), [label("findDC"), numberInput(name("trap.findDC"), trap.findDC)], [label("disarmDC"), numberInput(name("trap.disarmDC"), trap.disarmDC)],
       [label("resets"), checkInput(name("trap.resets"), trap.resets)]),
     foundry.applications.fields.createFormGroup({ label: label("item"), hint: label("itemHint"), input: item as unknown as HTMLElement }),
+    foundry.applications.fields.createFormGroup({ label: label("goesOffWhen"), hint: label("goesOffWhenHint"), input: triggerSelect }),
     foundry.applications.fields.createFormGroup({ label: label("band"), hint: label("bandHint"), input: bandSelect }),
     foundry.applications.fields.createFormGroup({ label: label("notes"), input: notes, stacked: true } as never));
   const status = [trap.found?.length ? label("foundStatus", { count: String(trap.found.length) }) : "", trap.disarmed ? label("disarmedStatus") : ""].filter(Boolean);
@@ -465,7 +477,7 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
 
   return {
     lock: { fieldset: lock, label: label("toggleLock"), on: num(data.lockDC) !== undefined || num(data.forceDC) !== undefined || !!data.key || !!data.spiked || !!data.broken || !!data.jammed },
-    trap: { fieldset: trapSet, label: label("toggleTrap"), on: num(trap.findDC) !== undefined || num(trap.disarmDC) !== undefined || !!trap.item || !!trap.notes || num(trap.band) !== undefined }
+    trap: { fieldset: trapSet, label: label("toggleTrap"), on: num(trap.findDC) !== undefined || num(trap.disarmDC) !== undefined || !!trap.item || !!trap.notes || num(trap.band) !== undefined || trap.trigger === "tamper" }
   };
 }
 

@@ -204,6 +204,8 @@ export function registerDoorTests(quench: any) {
           const door = await makeDoor({ trap: { item: shock.uuid } });
           await run("open", door);
           assert.ok(await waitFor(() => played.some(f => f.startsWith("autoanimations.static.lightning.staticelectricity")), 8000), `static electricity played (${played.join(", ") || "nothing"})`);
+          // The damage lands before the hit points are put back
+          await waitFor(() => me.actor.system.attributes.hp.value < hp, 8000);
         });
 
         it("3.18 an item from elsewhere a trap used is copied to the traps actor once; deleting the item deletes its copy", async function (this: any) {
@@ -218,10 +220,10 @@ export function registerDoorTests(quench: any) {
           const copies = () => actor.items.filter((i: any) => String(i.flags["midi-qol-world"]?.trapSource ?? "").startsWith(`${(item as any).uuid}@`));
           const door = await makeDoor({ trap: { item: (item as any).uuid, resets: true } });
           await run("open", door);
-          assert.ok(await waitFor(() => copies().length === 1, 8000), "copied once");
+          assert.ok(await waitFor(() => copies().length === 1 && me.actor.system.attributes.hp.value === hp - 1, 8000), "copied once; its damage");
           await run("close", door);
           await run("open", door);
-          await settle(1500);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === hp - 2, 8000), "used again: its damage");
           assert.equal(copies().length, 1, "the same copy used again");
           await (item as any).delete();
           assert.ok(await waitFor(() => copies().length === 0, 5000), "deleting the item deleted its copy");
@@ -244,6 +246,31 @@ export function registerDoorTests(quench: any) {
           await run("open", gone);
           assert.ok(await waitFor(() => game.messages!.some((m: any) => !before.has(m.id) && m.whisper?.length && m.content.includes("no longer exists")), 5000), "the GM told");
           assert.notOk(gone.flags["midi-qol-world"].interactable.trap.disarmed, "still armed");
+        });
+
+        it("3.20 a trap that goes off when tampered with: a failed force sets it off; one that goes off when opened: a failed force doesn't; the config's Goes off when choice", async function (this: any) {
+          await testMessage("3.20", "trap trigger");
+          this.timeout(30000);
+          const [item] = await Item.createDocuments([{ name: "W3 tamper trap", type: "feat", system: { activities: { w3tampertrap0000: { _id: "w3tampertrap0000", type: "damage",
+            activation: { type: "special" }, damage: { parts: [{ custom: { enabled: true, formula: "2" }, types: ["fire"] }] } } } } }] as any);
+          cleanup.push(() => (item as any).delete().catch(() => undefined));
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          dice(0.999);
+          const opened = await makeDoor({ forceDC: 30, trap: { item: (item as any).uuid, resets: true } }, STATES().LOCKED);
+          await run("force", opened);
+          await settle(2500);
+          assert.equal(me.actor.system.attributes.hp.value, hp, "goes off when opened: a failed force doesn't set it off");
+          const tamper = await makeDoor({ forceDC: 30, trap: { item: (item as any).uuid, resets: true, trigger: "tamper" } }, STATES().LOCKED);
+          await run("force", tamper);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === Math.max(0, hp - 2), 8000), `tampered with: the failed force set it off (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
+          assert.equal(tamper.ds, STATES().LOCKED, "still locked");
+          await tamper.sheet.render({ force: true });
+          cleanup.push(() => tamper.sheet.close());
+          await settle(600);
+          const select = tamper.sheet.element.querySelector("[name='flags.midi-qol-world.interactable.trap.trigger']") as HTMLSelectElement;
+          assert.deepEqual(Array.from(select.options).map(o => o.value), ["open", "tamper"], "Opened, Opened or tampered with");
+          assert.equal(select.value, "tamper");
         });
 
         it("3.16 a trap set for a band uses it whoever opens the door; the config's Level band dropdown: automatic or a band, saved", async function (this: any) {
