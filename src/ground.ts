@@ -2,6 +2,7 @@ import { MODULE_ID, t } from "./constants.js";
 import { itemPilesDrops } from "./providers/itemPiles.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "./socket.js";
 import { lockConfigParts, lockableFor, lockState, registerLockable } from "./interactions/locks.js";
+import { registerProfileHolder } from "./interactions/objects.js";
 import { chooseToTake, moveCurrency, moveItems, reportTaken } from "./transfer.js";
 import type { Coins, ItemClass5e, PhysicalSystem, Taken } from "./types.js";
 
@@ -170,6 +171,17 @@ export function registerGround() {
   const applies = (doc: unknown) => !!game.user?.isGM && doc instanceof Item && (doc.type as string) === "container";
   registerPart(`${CONTAINER_LOCK}.lock`, { order: ORDER.lock, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.lock });
   registerPart(`${CONTAINER_LOCK}.trap`, { order: ORDER.trap, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.trap });
+  // A ground tile's Breakable record is its item's (it travels with it, as its lock does)
+  registerProfileHolder(`${MODULE_ID}.ground`, doc => isGround(doc) ? groundItem(doc) as foundry.abstract.Document.Any | undefined : undefined);
+  // The same on the container's ground tile: its lock is the item's, saved there
+  const onTile = (doc: unknown) => !!game.user?.isGM && isGroundContainer(doc);
+  const tilePart = (doc: unknown, which: "lock" | "trap") => {
+    const part = lockConfigParts(CONTAINER_LOCK, doc)?.[which];
+    const item = groundItem(doc);
+    return part && item ? { ...part, document: item as foundry.abstract.Document.Any } : undefined;
+  };
+  registerPart(`${CONTAINER_LOCK}.tileLock`, { order: ORDER.lock, applies: onTile, build: doc => tilePart(doc, "lock") });
+  registerPart(`${CONTAINER_LOCK}.tileTrap`, { order: ORDER.trap, applies: onTile, build: doc => tilePart(doc, "trap") });
   Hooks.on("deleteTile", (tile, options) => onDeleteTile(tile, options as DeleteOptions));
   Hooks.on("deleteItem", onDeleteItem);
 }

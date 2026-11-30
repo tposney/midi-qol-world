@@ -247,7 +247,8 @@ export function registerHiddenTests(quench: any) {
           assert.ok(mine(), "still a control: it can be closed");
           canvas!.tokens!.releaseAll();
           const character = game.user!.character;
-          if (!character) assert.lengthOf(controls(), 0, "no acting token: no controls");
+          // No acting token: no control on it (the GM keeps one only on items on the ground, to move and edit them)
+          if (!character) assert.notOk(mine(), "no acting token: no control");
         });
       });
     },

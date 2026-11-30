@@ -296,6 +296,108 @@ export function registerGroundTests(quench: any) {
                 assert.isTrue(await playerDo('canViewContents', { uuid: box.uuid }), 'now the player sees inside');
                 assert.isTrue(await playerDo('docUpdate', { uuid: gem.uuid, changes: { 'system.container': null } }), 'and takes the gem out');
             });
+
+            it('2.10 the GM\'s control on an item on the ground, with no token selected: a click opens its sheet; dragged, it moves to the square it is let go on; with a token, Edit is offered beside its interactions', async function (this: any) {
+                await testMessage('2.10', 'GM moves and edits a ground item');
+                this.timeout(30000);
+                const [gem] = await Item.createDocuments([{ name: `${PREFIX}Loose Gem`, type: 'loot' }]);
+                cleanup.push(() => gem.delete());
+                const tile = await dropBeside(gem);
+                const placed = ground().groundItem(tile);
+                canvas.tokens.releaseAll();
+                canvas.tokens.activate();
+                api().controls.draw();
+                const mine = () => api().controls.list().find((c: any) => c.midiTarget === tile);
+                assert.ok(await until(() => mine()), 'a control on it with no token selected');
+                const fake = (x: number, y: number) => ({ button: 0, stopPropagation() {}, getLocalPosition: () => ({ x, y }) });
+                const at = mine().midiCentre;
+                // A click: no token acting, the item's sheet
+                mine().emit('pointerdown', fake(at.x, at.y));
+                canvas.stage.emit('pointerup', fake(at.x, at.y));
+                assert.ok(await until(() => placed.sheet?.rendered), 'its sheet opened');
+                await placed.sheet.close();
+                // A drag one square south (still beside actor1)
+                const before = { x: tile.x, y: tile.y };
+                mine().emit('pointerdown', fake(at.x, at.y));
+                canvas.stage.emit('pointermove', fake(at.x, at.y + grid()));
+                canvas.stage.emit('pointerup', fake(at.x, at.y + grid()));
+                assert.ok(await until(() => tile.x === before.x && tile.y === before.y + grid()), `moved a square (${tile.x},${tile.y} from ${before.x},${before.y})`);
+                // With a token acting: Edit beside its interactions
+                me.object.control({ releaseOthers: true });
+                cleanup.push(() => canvas.tokens.releaseAll());
+                const asked = api().use(tile, { ask: true });
+                assert.ok(await until(() => openApp("[data-action='midi-qol-world.edit']")), 'Edit offered');
+                const dialog = openApp("[data-action='midi-qol-world.edit']");
+                assert.ok(dialog.element.querySelector("[data-action='midi-qol-world.pickUp']"), 'beside Pick up');
+                (dialog.element.querySelector("[data-action='midi-qol-world.edit']") as HTMLButtonElement).click();
+                await asked;
+                assert.ok(await until(() => placed.sheet?.rendered), 'Edit opened its sheet');
+                await placed.sheet.close();
+            });
+
+            it('2.11 a chest on the ground: its tile\'s Midi QOL settings have the chest\'s Lock and Trap tabs, saved to the chest item (not the tile)', async function (this: any) {
+                await testMessage('2.11', 'ground chest settings on its tile');
+                this.timeout(30000);
+                const box = await chest({ lockDC: 12, state: 'locked' });
+                const tile = await dropBeside(box);
+                const placed = ground().groundItem(tile);
+                const app = settingsFor(tile);
+                await app.render({ force: true });
+                cleanup.push(() => app.close());
+                const field = (path: string) => app.element?.querySelector(`[data-midi-lock='${LOCK}'] [name='flags.midi-qol-world.interactable.lock.${path}']`) as HTMLInputElement | null;
+                assert.ok(await until(() => field('lockDC')), 'the Lock tab on the tile');
+                assert.ok(app.element.querySelector(`[data-midi-trap='${LOCK}']`), 'and the Trap tab');
+                assert.equal(field('lockDC')!.value, '12', "the chest's DC");
+                assert.equal((field('state') as unknown as HTMLSelectElement).value, 'locked');
+                field('lockDC')!.value = '17';
+                (field('state') as unknown as HTMLSelectElement).value = 'closed';
+                await app.submit();
+                assert.ok(await until(() => placed.flags['midi-qol-world']?.interactable?.lock?.lockDC === 17), 'saved on the chest item');
+                assert.equal(placed.flags['midi-qol-world'].interactable.lock.state, 'closed');
+                assert.notOk(tile.flags['midi-qol-world']?.interactable?.lock, 'nothing on the tile');
+            });
+
+            it('2.12 a chest on the ground is breakable from its item: its record (on the item) read for the tile, set from either\'s settings, and an attack\'s damage taken off the item', async function (this: any) {
+                await testMessage('2.12', 'breakable ground chest');
+                this.timeout(40000);
+                const box = await chest({});
+                await box.update({ 'flags.midi-qol-world.interactable.object': { material: 'custom', ac: 12, hp: { max: 20 } } });
+                const tile = await dropBeside(box);
+                const placed = ground().groundItem(tile);
+                assert.equal(api().objects.profile(tile)?.ac, 12, "the tile's profile is the item's");
+                const app = settingsFor(tile);
+                await app.render({ force: true });
+                cleanup.push(() => app.close());
+                const hpField = () => app.element?.querySelector("[data-midi-object] [name='flags.midi-qol-world.interactable.object.hp.max']") as HTMLInputElement | null;
+                assert.ok(await until(() => hpField()), 'Breakable on the tile');
+                assert.equal(hpField()!.value, '20');
+                hpField()!.value = '25';
+                await app.submit();
+                assert.ok(await until(() => placed.flags['midi-qol-world']?.interactable?.object?.hp?.max === 25), 'saved on the item');
+                assert.notOk(tile.flags['midi-qol-world']?.interactable?.object, 'nothing on the tile');
+                const itemApp = settingsFor(placed);
+                await itemApp.render({ force: true });
+                cleanup.push(() => itemApp.close());
+                assert.ok(await until(() => itemApp.element?.querySelector('[data-midi-object]')), "the item's own settings have Breakable");
+                // An attack on it: the damage off the item's hit points
+                const saved = game.settings.get(MOD, 'attackObjects');
+                await game.settings.set(MOD, 'attackObjects', true);
+                cleanup.push(() => game.settings.set(MOD, 'attackObjects', saved));
+                const [maul] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Maul`, type: 'weapon',
+                    system: { type: { value: 'simpleM', baseItem: '' }, equipped: true, proficient: 1, range: { reach: 5, units: 'ft' },
+                        activities: { w2attack00000000: { _id: 'w2attack00000000', type: 'attack', activation: { type: 'action' },
+                            attack: { ability: 'str', bonus: '20', type: { value: 'melee', classification: 'weapon' } },
+                            damage: { includeBase: false, parts: [{ custom: { enabled: true, formula: '5' }, types: ['bludgeoning'] }] } } } } }]);
+                await api().targets.world.set(tile);
+                cleanup.push(() => api().targets.world.clear());
+                canvas.tokens.setTargets([], { mode: 'replace' });
+                const random = CONFIG.Dice.randomUniform;
+                CONFIG.Dice.randomUniform = () => 0.5;
+                cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
+                await MidiQOL.completeItemUse(await fromUuid(maul.uuid), {}, { configure: false });
+                assert.ok(await until(() => placed.flags['midi-qol-world']?.interactable?.object?.hp?.value === 20), `25 - 5 on the item (${placed.flags['midi-qol-world']?.interactable?.object?.hp?.value})`);
+                assert.notOk(tile.flags['midi-qol-world']?.interactable?.object, 'still nothing on the tile');
+            });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });
 }

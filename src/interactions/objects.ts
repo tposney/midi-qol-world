@@ -64,7 +64,18 @@ export function registerObjectDefaults(id: string, definition: ObjectDefaults): 
   return () => { defaults.delete(id); };
 }
 
-const storedProfile = (doc: unknown) => partOf<Partial<ObjectProfile>>(doc, "object");
+/** Where an object's own record is kept when not on it (a ground tile's: its container item, which travels with it) */
+const holders = new Map<string, (doc: unknown) => foundry.abstract.Document.Any | undefined>();
+export function registerProfileHolder(id: string, holder: (doc: unknown) => foundry.abstract.Document.Any | undefined): () => void {
+  holders.set(id, holder);
+  return () => { holders.delete(id); };
+}
+/** The document holding the object's record: a registered holder's, else the object itself */
+export const profileHolder = (doc: unknown): foundry.abstract.Document.Any => {
+  for (const holder of holders.values()) { const found = holder(doc); if (found) return found; }
+  return doc as foundry.abstract.Document.Any;
+};
+const storedProfile = (doc: unknown) => partOf<Partial<ObjectProfile>>(profileHolder(doc), "object");
 /** The fields set (a config saved with empty fields leaves nulls, "" and []: those don't override a default) */
 const setFields = (value: unknown): unknown => {
   if (Array.isArray(value) || value === null || typeof value !== "object") return value;
@@ -261,7 +272,7 @@ async function onStandInHp(token: TokenDocument.Implementation) {
   const hp = (token.actor?.system as { attributes?: { hp?: { value?: number } } } | undefined)?.attributes?.hp?.value;
   if (!doc || !profile || typeof hp !== "number" || hp === profile.hp.value) return;
   if (doc.parent && !doc.parent.getEmbeddedCollection(doc.documentName).has(doc.id!)) return;
-  await (doc as unknown as { update(changes: object): Promise<unknown> }).update({ [partPath("object", "hp.value")]: Math.max(0, hp) });
+  await (profileHolder(doc) as unknown as { update(changes: object): Promise<unknown> }).update({ [partPath("object", "hp.value")]: Math.max(0, hp) });
   if (hp <= 0) {
     const actor = token.actor;
     await token.delete();
@@ -335,10 +346,12 @@ function objectPart(doc: WorldTarget) {
   const profile = objectProfile(doc);
   if (profile && typeof own.hp?.value === "number" && own.hp.value < profile.hp.max) {
     fieldset.append(statusLine(say("hpStatus", { value: String(profile.hp.value), max: String(profile.hp.max) }),
-      { label: say("repair"), onClick: () => (doc as unknown as { update(c: object): Promise<unknown> }).update({ [name("hp.value")]: null }) }));
+      { label: say("repair"), onClick: () => (profileHolder(doc) as unknown as { update(c: object): Promise<unknown> }).update({ [name("hp.value")]: null }) }));
   }
   const on = !!own.material || typeof own.ac === "number" || typeof own.hp?.max === "number";
-  return { fieldset, label: say("toggle"), hint: say("hint"), on };
+  // Kept elsewhere (a ground tile's container item): its fields saved there
+  const holder = profileHolder(doc);
+  return { fieldset, label: say("toggle"), hint: say("hint"), on, ...(holder !== (doc as unknown) ? { document: holder } : {}) };
 }
 
 export function setupObjects() {
@@ -350,7 +363,8 @@ export function setupObjects() {
   registerGMHandler("objectStandIn", (data: { uuid: string, from?: { x: number, y: number } }) => gmObjectStandIn(data.uuid, data.from));
   // Breakable: a tab in a wall's or tile's Midi QOL settings
   MidiQOL.interactions.config.registerPart(`${MODULE_ID}.object`, { order: MidiQOL.interactions.config.parts.object,
-    applies: doc => !!game.user?.isGM && interactionsOn() && (doc instanceof WallDocument || doc instanceof TileDocument), build: doc => objectPart(doc as WorldTarget) });
+    applies: doc => !!game.user?.isGM && interactionsOn() && (doc instanceof WallDocument || doc instanceof TileDocument
+      || (doc instanceof Item && (doc.type as string) === "container")), build: doc => objectPart(doc as WorldTarget) });
   const onActor = (actor: Actor.Implementation, changes: object) => {
     if (!game.user?.isActiveGM || !actor.isToken || !foundry.utils.hasProperty(changes, "system.attributes.hp")) return;
     const token = actor.token as TokenDocument.Implementation | null;
