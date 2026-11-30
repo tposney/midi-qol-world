@@ -233,6 +233,25 @@ export function registerObjectRuleTests(quench: any) {
           assert.sameMembers(options, ["toggle", "doorFollows", "showFollows", "examine", "read"], "a tile's (not the region trap)");
         });
 
+        it("7.15 a door's Rules part: its rules in words (about the object, not an owner); no states or on/off behaviours, examine and read offered", async function (this: any) {
+          await testMessage("7.15", "door rules part");
+          this.timeout(20000);
+          const x = me._source.x - 3 * canvas!.grid!.size;
+          const wall = await make("Wall", { c: [x, me._source.y, x, me._source.y + canvas!.grid!.size], door: 1,
+            flags: { [MOD]: { interactable: { entries: [{ id: "burn", on: "hit", do: [{ damage: "2d6", type: "fire", to: "attacker" }] }] } } } });
+          await wall.sheet.render({ force: true });
+          cleanup.push(() => wall.sheet.close());
+          assert.ok(await waitFor(() => !!wall.sheet.element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the Rules part");
+          const part = wall.sheet.element.querySelector("[data-midi-world-rules]");
+          const words = [...part.querySelectorAll("li")].map((li: any) => li.textContent);
+          assert.lengthOf(words, 1, "one rule");
+          assert.include(words[0], game.i18n!.localize("midi-qol.Creature.object.sentence"), words[0]);
+          assert.notInclude(words[0], game.i18n!.localize("midi-qol.Creature.this.sentence"), "not the owner");
+          assert.isNull(part.querySelector(`[name$="state.states"]`), "no states on a door");
+          const options = [...part.querySelectorAll("[data-midi-world-behaviours] option")].map((o: any) => o.value);
+          assert.sameMembers(options, ["examine", "read"], "no on/off behaviours");
+        });
+
         it("7.9 Trap when entered on a region: its \"Run its rules\" behaviour added once and a rule setting off the traps actor's Poisoned Darts", async function (this: any) {
           await testMessage("7.9", "trap when entered");
           this.timeout(30000);

@@ -40,14 +40,16 @@ export interface ObjectBehaviour {
   rule: (doc?: Doc) => Rule;
   /** A region's: needs the "Run its rules" behaviour so its events are raised */
   regionBehavior?: boolean;
+  /** On/off behaviours: not for a door, which has its own states */
+  notDoors?: boolean;
 }
 
 export const OBJECT_BEHAVIOURS: readonly ObjectBehaviour[] = [
-  { id: "toggle", documents: ANY, states: ON_OFF,
+  { id: "toggle", documents: ANY, states: ON_OFF, notDoors: true,
     rule: doc => ({ id: "toggle", on: "object.used", label: useLabel("use", doc), do: [{ objectState: { step: "next" } }] }) },
-  { id: "doorFollows", documents: ANY, states: ON_OFF,
+  { id: "doorFollows", documents: ANY, states: ON_OFF, notDoors: true,
     rule: () => ({ id: "door", on: "object.state", do: [{ door: { door: "", state: "follow" } }] }) },
-  { id: "showFollows", documents: ANY, states: ON_OFF,
+  { id: "showFollows", documents: ANY, states: ON_OFF, notDoors: true,
     rule: () => ({ id: "show", on: "object.state", do: [{ show: { documents: [], hidden: "follow" } }] }) },
   { id: "examine", documents: ANY,
     rule: doc => ({ id: "examine", on: "object.used", label: useLabel("examine", doc), takes: "none", do: [{ examine: { skills: ["inv", "prc"], to: "self",
@@ -58,7 +60,8 @@ export const OBJECT_BEHAVIOURS: readonly ObjectBehaviour[] = [
     rule: () => ({ id: "trap", on: "object.entered", do: [{ trap: { item: defaultTrap() } }] }) }
 ];
 
-export const behavioursFor = (doc: unknown) => OBJECT_BEHAVIOURS.filter(b => b.documents.includes((doc as Doc | undefined)?.documentName ?? ""));
+const isDoor = (doc: unknown) => doc instanceof WallDocument && !!(doc as WallDocument.Implementation).door;
+export const behavioursFor = (doc: unknown) => OBJECT_BEHAVIOURS.filter(b => b.documents.includes((doc as Doc | undefined)?.documentName ?? "") && !(b.notDoors && isDoor(doc)));
 
 /** The behaviours as recipes for an object's rules in midi's entry editor */
 export const OBJECT_RECIPES: readonly Recipe[] = OBJECT_BEHAVIOURS.map(b => ({

@@ -333,10 +333,15 @@ function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement
   const summary = document.createElement("summary");
   summary.textContent = say("rules");
   json.append(summary, foundry.applications.fields.createFormGroup({ label: say("rules"), hint: say("rulesHint"), input: rules, stacked: true }));
-  fieldset.append(
+  // Its rules in words, one line each
+  const words = document.createElement("ul");
+  for (const line of MidiQOL.entries.inWords(doc as foundry.abstract.Document.Any)) words.append(Object.assign(document.createElement("li"), { textContent: line }));
+  // A door has its own states (closed, open, locked): its own list is for levers and the like
+  const isDoorWall = doc instanceof WallDocument && !!(doc as WallDocument.Implementation).door;
+  if (!isDoorWall) fieldset.append(
     foundry.applications.fields.createFormGroup({ label: say("states"), hint: say("statesHint"), input: states }),
-    foundry.applications.fields.createFormGroup({ label: say("state"), input: value }),
-    edit, json);
+    foundry.applications.fields.createFormGroup({ label: say("state"), input: value }));
+  fieldset.append(...(words.childElementCount ? [words] : []), edit, json);
   // Its rules' limits are counted on it (midi's flags.midi-qol.entryLimits): what was used, and the GM's reset
   const used = objectLimitCounts(doc, entries);
   if (used.length) fieldset.append(MidiQOL.interactions.config.status(say("limitsUsed", { used: used.join(", ") }),
