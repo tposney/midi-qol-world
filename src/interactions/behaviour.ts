@@ -296,10 +296,20 @@ function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement
   rules.name = partPath("entries");
   rules.rows = 8;
   rules.value = entries.length ? JSON.stringify(entries, null, 1) : "";
+  // midi's entry editor on the object (its sentence view), saved to the record; the JSON under a fold for the rest
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.dataset.midiWorldEditRules = "true";
+  edit.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> ${say("editRules", { count: String(entries.length) })}`;
+  edit.addEventListener("click", () => openRulesEditor(doc));
+  const json = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = say("rules");
+  json.append(summary, foundry.applications.fields.createFormGroup({ label: say("rules"), hint: say("rulesHint"), input: rules, stacked: true }));
   fieldset.append(
     foundry.applications.fields.createFormGroup({ label: say("states"), hint: say("statesHint"), input: states }),
     foundry.applications.fields.createFormGroup({ label: say("state"), input: value }),
-    foundry.applications.fields.createFormGroup({ label: say("rules"), hint: say("rulesHint"), input: rules, stacked: true }));
+    edit, json);
   addPart(form, 40, { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length });
 }
 
@@ -333,7 +343,18 @@ export function registerObjectBehaviourType() {
   (CONFIG.RegionBehavior.dataModels as unknown as Record<string, unknown>)[RULES_BEHAVIOR] = RulesBehavior;
 }
 
+/** midi's entry editor on the object's rules */
+export function openRulesEditor(doc: SceneDoc) {
+  const Editor = MidiQOL.apps.EntryEditor as unknown as new (document: unknown, options: object) => { render(options: object): unknown };
+  return new Editor(doc, { view: "sentence" }).render({ force: true });
+}
+
+/** An object's rules as an entry home: a scene placeable (not a token), its record's entries */
+const isObjectDocument = (doc: unknown) => doc instanceof foundry.abstract.Document && !(doc instanceof TokenDocument) && (doc as SceneDoc).parent instanceof Scene
+  && PLACEABLES.includes((doc as { documentName?: string }).documentName as typeof PLACEABLES[number]);
+
 export function registerObjectBehaviour() {
+  MidiQOL.entries.registerHome(`${MODULE_ID}.objects`, { claims: isObjectDocument, path: partPath("entries") });
   for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"], [REGION_EVENTS.entered, "entered"], [REGION_EVENTS.left, "left"],
     [REGION_EVENTS.turnStart, "turnStart"], [REGION_EVENTS.turnEnd, "turnEnd"]] as const)
     MidiQOL.entries.registerEvent(id, { label: `${MODULE_ID}.Object.Event.${key}`, collect: collectFor(id),
@@ -349,4 +370,4 @@ export function registerObjectBehaviour() {
   Hooks.on("renderPlaceableConfig", (app, html) => onRenderPlaceableConfig(app as never, html as HTMLElement));
 }
 
-export const behaviourApi = { entries: objectEntries, state: objectState, run: runObjectEvent, nextState, RECORD };
+export const behaviourApi = { entries: objectEntries, state: objectState, run: runObjectEvent, nextState, edit: openRulesEditor, RECORD };

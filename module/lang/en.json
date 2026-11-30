@@ -149,6 +149,7 @@
   "midi-qol-world.Object.statesHint": "Its states in order, separated by commas (off, on). Stepping past the last goes back to the first.",
   "midi-qol-world.Object.state": "Current state",
   "midi-qol-world.Object.rules": "Rules (JSON)",
+  "midi-qol-world.Object.editRules": "Edit rules ({count})",
   "midi-qol-world.Object.rulesHint": "A list of entries. One on \"object.used\" is offered as an interaction under its label; one on \"object.state\" runs when the state changes (event.from, event.to).",
   "midi-qol-world.Object.badRules": "Rules not saved: {error}",
   "midi-qol-world.Object.notAList": "the rules must be a list of entries",

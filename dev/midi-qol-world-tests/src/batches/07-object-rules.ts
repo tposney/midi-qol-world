@@ -148,6 +148,23 @@ export function registerObjectRuleTests(quench: any) {
           assert.ok(await waitFor(() => me.y === y - 2 * g, 10000), `moved onto it (y ${me.y})`);
           assert.ok(await waitFor(() => me.actor.system.attributes.hp.value < hp, 10000), `the trap went off (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
         });
+
+        it("7.7 midi's entry editor on an object: its rules as an object home, read from and saved to the record", async function (this: any) {
+          await testMessage("7.7", "entry editor");
+          this.timeout(30000);
+          const { tile } = await leverRoom(LEVER);
+          await api().behaviour.edit(tile);
+          let app: any;
+          assert.ok(await waitFor(() => (app = [...foundry.applications.instances.values()].find((a: any) => a.ed && a.document === tile && a.rendered)), 5000), "the editor opened");
+          cleanup.push(() => app.close());
+          assert.equal(app.ed.homes[0].kind, "object");
+          assert.sameMembers(app.ed.homes[0].drafts.map((d: any) => d.entry.id), ["lever", "lamp"]);
+          app.ed.homes[0].drafts.find((d: any) => d.entry.id === "lever").entry.label = "Yank the lever";
+          await app.render();
+          app.element.querySelector("[data-action='save']")?.click();
+          assert.ok(await waitFor(() => tile.flags[MOD].interactable.entries.find((e: any) => e.id === "lever")?.label === "Yank the lever", 5000), "saved to the record");
+          assert.ok(MQ().interactions.available(me, tile).some((o: any) => o.label === "Yank the lever"), "offered under the new label");
+        });
       });
     },
     { displayName: "Midi QOL World 7. Object Rules Tests" }
