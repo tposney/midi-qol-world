@@ -166,52 +166,76 @@ export function registerObjectRuleTests(quench: any) {
           assert.ok(MQ().interactions.available(me, tile).some((o: any) => o.label === "Yank the lever"), "offered under the new label");
         });
 
-        it("7.8 the lever preset on a tile: states off and on, its rule offered as \"Pull the lever\"; again, the rule's id gets a suffix; the config offers the tile's presets", async function (this: any) {
-          await testMessage("7.8", "lever preset");
-          this.timeout(30000);
-          const { tile } = await leverRoom([]);
+        it("7.8 behaviours combined on a tile: Toggle + a door follows its state + shown with its state; whatever changes the state, the door and light follow; the use named from the object (a tile's name, a note's text)", async function (this: any) {
+          await testMessage("7.8", "toggle and follows");
+          this.timeout(40000);
+          const { door, light, tile } = await leverRoom([]);
           await tile.update({ [`flags.${MOD}.interactable.state`]: null });
-          assert.isTrue(await api().behaviour.applyPreset(tile, "lever"));
-          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === tile) await app.close();
-          assert.deepEqual(tile.flags[MOD].interactable.state.states, ["off", "on"]);
-          assert.equal(tile.flags[MOD].interactable.state.value, "off");
-          const offer = MQ().interactions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#lever`);
-          assert.equal(offer?.label, game.i18n!.localize(`${MOD}.Preset.lever.use`));
-          await api().behaviour.applyPreset(tile, "lever");
-          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === tile) await app.close();
-          assert.sameMembers(api().behaviour.entries(tile).map((e: any) => e.id), ["lever", "lever2"]);
-          assert.isFalse(await api().behaviour.applyPreset(tile, "pressurePlate"), "a region's preset: not for a tile");
+          const closeEditors = async (doc: any) => { for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === doc) await app.close(); };
+          for (const id of ["toggle", "doorFollows", "showFollows"]) assert.isTrue(await api().behaviour.add(tile, id), id);
+          await closeEditors(tile);
+          assert.deepEqual(tile.flags[MOD].interactable.state.states, ["off", "on"], "states from Toggle");
+          // What the GM fills in: the door and the light
+          const entries = foundry.utils.deepClone(api().behaviour.entries(tile));
+          entries.find((e: any) => e.id === "door").do[0].door.door = door.uuid;
+          entries.find((e: any) => e.id === "show").do[0].show.documents = [light.uuid];
+          await tile.update({ [`flags.${MOD}.interactable.entries`]: entries });
+          const offer = MQ().interactions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#toggle`);
+          // A tile is named after its image ("Lever"); without a name, the plain verb
+          const expected = tile.name ? game.i18n!.format(`${MOD}.Behaviour.verb.useNamed`, { name: tile.name }) : game.i18n!.localize(`${MOD}.Behaviour.verb.use`);
+          assert.equal(offer?.label, expected, "named from the tile");
+          await MQ().interactions.run(offer.id, me, tile);
+          assert.ok(await waitFor(() => state(tile) === "on" && door.ds === CONST.WALL_DOOR_STATES.OPEN && light.hidden === false, 6000), "used: on, open, lit");
+          // The state changed another way (here by hand, then its state event): the same effects
+          await tile.update({ [`flags.${MOD}.interactable.state.value`]: "off" });
+          await MQ().entries.run("object.state", { actor: me.actor, event: { object: { uuid: tile.uuid }, from: "on", to: "off" } });
+          assert.ok(await waitFor(() => door.ds === CONST.WALL_DOOR_STATES.CLOSED && light.hidden === true, 6000), "off: closed, dark");
+          assert.sameMembers(api().behaviour.entries(tile).map((e: any) => e.id), ["toggle", "door", "show"]);
+          await api().behaviour.add(tile, "toggle");
+          await closeEditors(tile);
+          assert.include(api().behaviour.entries(tile).map((e: any) => e.id), "toggle2", "again: a suffixed id");
+          const g = canvas!.grid!.size;
+          const note = await make("Note", { x: me._source.x + 1.5 * g, y: me._source.y - 0.5 * g, text: "the rusty lever", texture: { src: "icons/svg/book.svg" } });
+          await api().behaviour.add(note, "toggle");
+          await closeEditors(note);
+          assert.equal(api().behaviour.entries(note)[0].label, game.i18n!.format(`${MOD}.Behaviour.verb.useNamed`, { name: "the rusty lever" }), "named from its text");
           await tile.sheet.render({ force: true });
           cleanup.push(() => tile.sheet.close());
-          assert.ok(await waitFor(() => tile.sheet.element?.querySelector("[data-midi-world-rules] [data-midi-world-presets]"), 5000), "the picker");
-          const options = [...tile.sheet.element.querySelectorAll("[data-midi-world-presets] option")].map((o: any) => o.value);
-          assert.sameMembers(options, ["lever", "lightSwitch", "focalPoint", "sign"]);
+          assert.ok(await waitFor(() => tile.sheet.element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the picker");
+          const options = [...tile.sheet.element.querySelectorAll("[data-midi-world-behaviours] option")].map((o: any) => o.value);
+          assert.sameMembers(options, ["toggle", "doorFollows", "showFollows", "examine", "read"], "a tile's (not the region trap)");
         });
 
-        it("7.9 the pressure plate preset on a region: its \"Run its rules\" behaviour added and a rule setting off the traps actor's Poisoned Darts on entering", async function (this: any) {
-          await testMessage("7.9", "pressure plate preset");
+        it("7.9 Trap when entered on a region: its \"Run its rules\" behaviour added once and a rule setting off the traps actor's Poisoned Darts", async function (this: any) {
+          await testMessage("7.9", "trap when entered");
           this.timeout(30000);
           const g = canvas!.grid!.size;
-          const region = await make("Region", { name: "W7 plate preset", levels: [me.level], shapes: [{ type: "rectangle", x: me._source.x, y: me._source.y - 2 * g, width: g, height: g }] });
-          await api().behaviour.applyPreset(region, "pressurePlate");
-          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === region) await app.close();
+          const region = await make("Region", { name: "W7 plate", levels: [me.level], shapes: [{ type: "rectangle", x: me._source.x, y: me._source.y - 2 * g, width: g, height: g }] });
+          const closeEditors = async () => { for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === region) await app.close(); };
+          assert.isTrue(await api().behaviour.add(region, "trapWhenEntered"));
+          await closeEditors();
           assert.ok(region.behaviors.some((b: any) => b.type === `${MOD}.rules`), "the behaviour");
           const rule = api().behaviour.entries(region)[0];
           assert.equal(rule.on, "object.entered");
           const darts = api().traps.actor().items.find((i: any) => i.flags[MOD]?.trapKey === "dnd5e:dmgPoisonedDarts");
           assert.equal(rule.do[0].trap.item, darts.uuid);
-          await api().behaviour.applyPreset(region, "pressurePlate");
-          for (const app of [...foundry.applications.instances.values()] as any[]) if (app.ed && app.document === region) await app.close();
+          await api().behaviour.add(region, "trapWhenEntered");
+          await closeEditors();
           assert.equal(region.behaviors.filter((b: any) => b.type === `${MOD}.rules`).length, 1, "one behaviour");
+          const { tile } = await leverRoom([]);
+          assert.isFalse(await api().behaviour.add(tile, "trapWhenEntered"), "a region's: not for a tile");
         });
 
-        it("7.10 the object recipes in midi's entry editor: offered for an object, named from the world module's words", async function (this: any) {
+        it("7.10 the behaviours as recipes in midi's entry editor: offered for an object, not an item, each with its own words", async function (this: any) {
           await testMessage("7.10", "recipes");
           const provider = MQ().services.entries("entryRecipes").find((e: any) => e.id === `${MOD}.objects`)?.provider;
           const recipes = provider.recipes("object");
-          assert.includeMembers(recipes.map((r: any) => r.id), [`${MOD}.stepState`, `${MOD}.examine`, `${MOD}.trapOnEnter`]);
+          assert.sameMembers(recipes.map((r: any) => r.id), api().behaviour.behaviours.map((b: any) => `${MOD}.${b.id}`));
           assert.lengthOf(provider.recipes("item"), 0, "not for items");
-          for (const r of recipes) assert.notEqual(game.i18n!.localize(r.label), r.label, `${r.id} has its words`);
+          for (const r of recipes) {
+            assert.notEqual(game.i18n!.localize(r.label), r.label, `${r.id} has its name`);
+            assert.notEqual(game.i18n!.localize(r.hint), r.hint, `${r.id} has its hint`);
+          }
         });
       });
     },

@@ -96,12 +96,16 @@ appliers.set("objectState", async (doc, params) => {
   await target.update({ [partPath("state", "value")]: to });
   return { from: state.value, to, object: target.uuid };
 });
+/** The object's state read as on (on, open) or off (anything else): what "follow" goes by */
+const stateOn = (doc: SceneDoc) => ["on", "open"].includes(String(objectState(doc).value ?? ""));
+
 appliers.set("show", async (doc, params) => {
   for (const uuid of [params.documents].flat()) {
     const target = sameScene(doc, uuid);
     if (!target || !("hidden" in (target as object))) continue;
-    const hidden = params.hidden === "toggle" ? !(target as unknown as { hidden: boolean }).hidden : params.hidden !== false;
-    await target.update({ hidden });
+    // follow: shown while the object is on
+    const hidden = params.hidden === "follow" ? !stateOn(doc) : params.hidden === "toggle" ? !(target as unknown as { hidden: boolean }).hidden : params.hidden !== false;
+    if (hidden !== (target as unknown as { hidden: boolean }).hidden) await target.update({ hidden });
   }
 });
 appliers.set("door", async (doc, params) => {
@@ -109,7 +113,9 @@ appliers.set("door", async (doc, params) => {
   if (!(wall instanceof WallDocument) || !wall.door) return;
   const states = CONST.WALL_DOOR_STATES;
   const named = { open: states.OPEN, closed: states.CLOSED, locked: states.LOCKED } as Record<string, number>;
-  const ds = params.state === "toggle" ? (wall.ds === states.OPEN ? states.CLOSED : states.OPEN) : named[String(params.state)];
+  // follow: open while the object is on, locked while it is "locked", else closed
+  const followed = objectState(doc).value === "locked" ? states.LOCKED : stateOn(doc) ? states.OPEN : states.CLOSED;
+  const ds = params.state === "follow" ? followed : params.state === "toggle" ? (wall.ds === states.OPEN ? states.CLOSED : states.OPEN) : named[String(params.state)];
   if (ds !== undefined && ds !== wall.ds) await wall.update({ ds });
 });
 appliers.set("texture", async (doc, params) => {
@@ -214,9 +220,9 @@ const SCHEMAS: Record<string, { label: string, fields: ActionSchema["fields"] }>
   objectState: { label: "Set the object's state", fields: [{ path: "objectState.set", label: "State", type: "string" },
     { path: "objectState.step", label: "Step", type: "select", options: ["", "next", "previous"] }, { path: "objectState.object", label: "Object (uuid; empty: this one)", type: "string" }] },
   show: { label: "Show or hide", fields: [{ path: "show.documents", label: "Documents (uuids)", type: "list" },
-    { path: "show.hidden", label: "Hidden", type: "select", options: ["true", "false", "toggle"] }] },
+    { path: "show.hidden", label: "Hidden", type: "select", options: ["true", "false", "toggle", "follow"] }] },
   door: { label: "Set a door", fields: [{ path: "door.door", label: "Door (uuid)", type: "string" },
-    { path: "door.state", label: "State", type: "select", options: ["open", "closed", "locked", "toggle"] }] },
+    { path: "door.state", label: "State", type: "select", options: ["open", "closed", "locked", "toggle", "follow"] }] },
   texture: { label: "Change a tile's image", fields: [{ path: "texture.src", label: "Image", type: "string" }, { path: "texture.tile", label: "Tile (uuid; empty: this one)", type: "string" }] },
   reveal: { label: "Reveal", fields: [{ path: "reveal.text", label: "Text", type: "string" }, { path: "reveal.page", label: "Journal page (uuid)", type: "string" },
     { path: "reveal.to", label: "To", type: "select", options: ["self", "gm", "all"] }] },

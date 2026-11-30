@@ -48,7 +48,7 @@ export interface WorldApi {
   traps: { actor: () => Actor.Implementation | undefined };
   /** What objects do: their entries and state (behaviour.ts) */
   behaviour: typeof import("./interactions/behaviour.js").behaviourApi & {
-    presets: typeof import("./interactions/presets.js").OBJECT_PRESETS; applyPreset: typeof import("./interactions/presets.js").applyPreset };
+    behaviours: typeof import("./interactions/objectBehaviours.js").OBJECT_BEHAVIOURS; add: typeof import("./interactions/objectBehaviours.js").addBehaviour };
   objects: typeof import("./interactions/objects.js").objectsApi;
   targets: { world: Targets["worldTargetApi"] };
   use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;
