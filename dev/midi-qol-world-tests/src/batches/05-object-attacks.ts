@@ -265,6 +265,22 @@ export function registerObjectAttackTests(quench: any) {
           assert.deepEqual(profile.dm, { bludgeoning: -2 });
           assert.sameMembers(profile.di, ["poison", "psychic"], "none chosen: the default immunities");
         });
+
+        it("5.10 the door's rules hear attacks on its stand-in: when hit, the attacker takes the door's fire damage", async function (this: any) {
+          await testMessage("5.10", "door rules on attack");
+          this.timeout(40000);
+          await rule(true);
+          const wall = await door();
+          await wall.update({ "flags.midi-qol-world.interactable.entries": [{ id: "burn", on: "hit", do: [{ damage: "7", type: "fire", to: "attacker" }] }] });
+          const item = await weapon();
+          const before = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": before }));
+          await world().set(wall);
+          dice(0.5);
+          await attack(item);
+          assert.ok(await waitFor(() => hp(wall) === 13, 5000), `the door took the hit (${hp(wall)})`);
+          assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === before - 7, 5000), `the attacker burned: ${before} - 7 (${me.actor.system.attributes.hp.value})`);
+        });
       });
     },
     { displayName: "Midi QOL World 5. Object Attack Tests" }
