@@ -114,6 +114,8 @@
   "midi-qol-world.Lock.trapLabel": "a trap",
   "midi-qol-world.Lock.trapActor": "Midi-QOL: traps",
   "midi-qol-world.Lock.trapItemMissing": "{name}: its trap went off, but its effect item ({item}) no longer exists, so nothing happened and the trap is still armed. Drop the trap's item into the trap's Effect field again.",
+  "midi-qol-world.Object.limitsUsed": "Used (its rules' limits, counted on it): {used}",
+  "midi-qol-world.Object.limitsReset": "Reset",
   "midi-qol-world.Lock.Field.toggleLock": "Lock",
   "midi-qol-world.Lock.Field.toggleTrap": "Trap",
   "midi-qol-world.Lock.Field.dcs": "DC",

@@ -296,6 +296,17 @@ function parseRules(changes: Record<string, unknown>): boolean {
   return true;
 }
 
+/** The object's rules' counts: "<label> <count>" for each entry used under a limit */
+export function objectLimitCounts(doc: SceneDoc, entries: Entry[] = objectEntries(doc)): string[] {
+  const stored = (doc as unknown as { getFlag(scope: string, key: string): unknown }).getFlag("midi-qol", "entryLimits");
+  if (!Array.isArray(stored)) return [];
+  return stored.flatMap((record: { key?: string, count?: number }) => {
+    const id = String(record.key ?? "").split("#").at(-1);
+    const entry = entries.find(e => e.id === id);
+    return entry && record.count ? [`${(entry as { label?: string }).label ?? entry.id} ${record.count}`] : [];
+  });
+}
+
 function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement) {
   const doc = app.document;
   if (!doc || doc instanceof TokenDocument || !game.user?.isGM || html.querySelector("[data-midi-world-rules]")) return;
@@ -326,6 +337,10 @@ function onRenderPlaceableConfig(app: { document?: SceneDoc }, html: HTMLElement
     foundry.applications.fields.createFormGroup({ label: say("states"), hint: say("statesHint"), input: states }),
     foundry.applications.fields.createFormGroup({ label: say("state"), input: value }),
     edit, json);
+  // Its rules' limits are counted on it (midi's flags.midi-qol.entryLimits): what was used, and the GM's reset
+  const used = objectLimitCounts(doc, entries);
+  if (used.length) fieldset.append(MidiQOL.interactions.config.status(say("limitsUsed", { used: used.join(", ") }),
+    { label: say("limitsReset"), onClick: () => doc.update({ "flags.midi-qol.-=entryLimits": null } as never) }));
   addPart(form, 40, { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length });
 }
 

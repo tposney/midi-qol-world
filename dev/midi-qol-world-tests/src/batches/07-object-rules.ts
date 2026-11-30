@@ -65,6 +65,33 @@ export function registerObjectRuleTests(quench: any) {
           assert.ok(await waitFor(() => state(tile) === "off" && door.ds === CONST.WALL_DOOR_STATES.CLOSED && light.hidden === true, 6000), "off, closed, dark");
         });
 
+        it("7.14 a rule's limit on an object counts on the object: twice in total, a third pull does nothing; the count is the lever's, not the creature's; the config shows it, Reset clears it", async function (this: any) {
+          await testMessage("7.14", "object limits");
+          this.timeout(30000);
+          const { tile } = await leverRoom([{ id: "lever", on: "object.used", label: "Pull the lever", takes: "none", limit: { per: "total", max: 2 }, do: [{ objectState: { step: "next" } }] }]);
+          const pull = () => MQ().interactions.run(`${MOD}.object.use#lever`, me, tile);
+          await pull();
+          assert.ok(await waitFor(() => state(tile) === "on", 5000), "first pull: on");
+          await pull();
+          assert.ok(await waitFor(() => state(tile) === "off", 5000), "second pull: off");
+          await pull();
+          await new Promise(r => setTimeout(r, 1000));
+          assert.equal(state(tile), "off", "third pull: nothing");
+          const records = tile.getFlag("midi-qol", "entryLimits") ?? [];
+          assert.deepEqual(records.map((r: any) => [r.stamp, r.count]), [["total", 2]], "counted on the lever");
+          assert.notOk((me.actor.getFlag("midi-qol", "entryLimits") ?? []).some((r: any) => String(r.key).startsWith(tile.uuid)), "not on the creature");
+          await tile.sheet.render({ force: true });
+          cleanup.push(() => tile.sheet.close());
+          await new Promise(r => setTimeout(r, 600));
+          const rules = tile.sheet.element.querySelector("[data-midi-world-rules]") as HTMLElement;
+          assert.include(rules.textContent, "Pull the lever 2", "the config shows the count");
+          const reset = Array.from(rules.querySelectorAll("button")).find((b: any) => b.textContent.includes("Reset")) as HTMLButtonElement;
+          reset.click();
+          assert.ok(await waitFor(() => !tile.getFlag("midi-qol", "entryLimits"), 5000), "Reset cleared it");
+          await pull();
+          assert.ok(await waitFor(() => state(tile) === "on", 5000), "after the reset: pulled again");
+        });
+
         it("7.2 a use whose condition doesn't hold is not done and changes nothing", async function (this: any) {
           await testMessage("7.2", "condition");
           this.timeout(20000);
