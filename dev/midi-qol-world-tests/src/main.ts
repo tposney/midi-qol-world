@@ -7,6 +7,7 @@ import { registerWorldTargetTests } from './batches/04-world-targets.js';
 import { registerObjectAttackTests } from './batches/05-object-attacks.js';
 import { registerHiddenTests } from './batches/06-hidden.js';
 import { registerObjectRuleTests } from './batches/07-object-rules.js';
+import { registerPickpocketTests } from './batches/08-pickpocket.js';
 
 Hooks.on('quenchReady' as never, ((quench: any) => {
     registerLootTests(quench);
@@ -16,4 +17,5 @@ Hooks.on('quenchReady' as never, ((quench: any) => {
     registerObjectAttackTests(quench);
     registerHiddenTests(quench);
     registerObjectRuleTests(quench);
+    registerPickpocketTests(quench);
 }) as never);

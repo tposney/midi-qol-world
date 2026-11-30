@@ -69,6 +69,7 @@ declare module "fvtt-types/configuration" {
       "midi-qol-world.searchFound": (doc: foundry.abstract.Document.Any, finder: TokenDocument.Implementation, total: number) => void;
       /** An object's state changed by one of its actions (behaviour.ts) */
       "midi-qol-world.objectState": (change: { object: foundry.abstract.Document.Any | null, from?: string, to?: string, actor: Actor.Implementation }) => void;
+      "midi-qol-world.pickpocket": (attempt: { subject: TokenDocument.Implementation, target: TokenDocument.Implementation, what: string, success: boolean, taken: { taken: string[], currency: Record<string, number> } }) => void;
     }
   }
   interface SettingConfig {
