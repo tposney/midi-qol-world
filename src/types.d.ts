@@ -45,7 +45,7 @@ export interface WorldApi {
   };
   locks: Locks["locksApi"];
   /** The traps actor (made on startup by the active GM when there isn't one) */
-  traps: { actor: () => Actor.Implementation | undefined };
+  traps: { actor: () => Actor.Implementation | undefined; animationFlags: (key: string, name: string) => Record<string, unknown> | undefined };
   /** What objects do: their entries and state (behaviour.ts) */
   behaviour: typeof import("./interactions/behaviour.js").behaviourApi & {
     behaviours: typeof import("./interactions/objectBehaviours.js").OBJECT_BEHAVIOURS; add: typeof import("./interactions/objectBehaviours.js").addBehaviour };

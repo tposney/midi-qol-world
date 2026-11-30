@@ -82,10 +82,49 @@ function ownTrapData(trap: OwnTrap): Record<string, unknown> {
   };
 }
 
+/** Each starting trap's Automated Animations animation, on the creature it goes off on (AA's static catalogue) */
+type TrapAnimation = [menuType: string, animation: string, variant: string, color: string];
+const TRAP_ANIMATIONS: Record<string, TrapAnimation> = {
+  "own:mqwTrapArrow0000": ["generic", "impact", "01", "white"],
+  "own:mqwTrapScythe000": ["spell", "cloudofdaggers", "01", "red"],
+  "own:mqwTrapShock0000": ["lightning", "staticelectricity", "01", "blue"],
+  "own:mqwTrapBolt00000": ["lightning", "strike", "01", "blue"],
+  "own:mqwTrapGas000000": ["generic", "smoke", "01", "green"],
+  "dnd5e:dmgCollapsingRoo": ["generic", "boulderimpact", "01", "white"],
+  "dnd5e:dmgFallingNet000": ["spell", "web", "01", "white"],
+  "dnd5e:dmgFirecastingSt": ["trap", "fire", "single", "orange"],
+  "dnd5e:dmgHiddenPit0000": ["impact", "groundcrack", "01", "white"],
+  "dnd5e:dmgPoisonedDarts": ["impact", "poison", "01", "green"],
+  "dnd5e:dmgPoisonedNeedl": ["conditions", "poison", "01", "darkgreen"],
+  "dnd5e:dmgRollingStone0": ["generic", "boulderimpact", "02", "white"],
+  "dnd5e:dmgSpikedPit0000": ["impact", "groundcrack", "01", "white"]
+};
+
+type AADataModels = { validateEntry(data: object): Record<string, unknown> };
+/** A trap's AA item flags (its on-token entry), checked by AA's own data model; none without AA */
+export function trapAnimationFlags(key: string, name: string): Record<string, unknown> | undefined {
+  const animation = TRAP_ANIMATIONS[key];
+  const models = (globalThis as { AutomatedAnimations?: { DataModels?: AADataModels } }).AutomatedAnimations?.DataModels;
+  if (!animation || !models || !game.modules.get("autoanimations")?.active) return undefined;
+  const [menuType, name2, variant, color] = animation;
+  try {
+    const entry = models.validateEntry({ menu: "ontoken", label: name, primary: { video: { dbSection: "static", menuType, animation: name2, variant, color } } });
+    return { ...entry, isEnabled: true, isCustomized: true, version: 5 };
+  } catch (err) {
+    console.error(`${MODULE_ID} | trap animation ${key}`, err);
+    return undefined;
+  }
+}
+
 /** The module's traps actor, if there is one */
 export function trapActor(): Actor.Implementation | undefined {
   return game.actors?.find(a => !!a.getFlag(MODULE_ID as never, TRAP_ACTOR as never)) as Actor.Implementation | undefined;
 }
+
+const withAnimation = (data: Record<string, unknown>, key: string) => {
+  const flags = trapAnimationFlags(key, String(data.name ?? ""));
+  if (flags) foundry.utils.setProperty(data, "flags.autoanimations", flags);
+};
 
 /** The traps a new traps actor starts with: dnd5e's SRD traps, then the module's own */
 async function startingTraps(): Promise<Record<string, unknown>[]> {
@@ -96,11 +135,13 @@ async function startingTraps(): Promise<Record<string, unknown>[]> {
     if (!(doc instanceof Item)) continue;
     const data = game.items!.fromCompendium(doc as never, { keepId: true }) as Record<string, unknown>;
     foundry.utils.setProperty(data, `flags.${MODULE_ID}.${TRAP_KEY}`, `dnd5e:${id}`);
+    withAnimation(data, `dnd5e:${id}`);
     traps.push(data);
   }
   for (const trap of OWN_TRAPS) {
     const data = ownTrapData(trap);
     foundry.utils.setProperty(data, `flags.${MODULE_ID}.${TRAP_KEY}`, `own:${trap.id}`);
+    withAnimation(data, `own:${trap.id}`);
     traps.push(data);
   }
   return traps;

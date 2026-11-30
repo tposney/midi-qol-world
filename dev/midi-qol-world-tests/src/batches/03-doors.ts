@@ -186,6 +186,26 @@ export function registerDoorTests(quench: any) {
           assert.equal(actor.items.size, copies, "used from the traps actor, not copied");
         });
 
+        it("3.17 a trap's Automated Animations animation plays on the creature it goes off on (the traps actor has no token: the creature is its own source)", async function (this: any) {
+          await testMessage("3.17", "trap animation");
+          if (!game.modules.get("autoanimations")?.active || !(globalThis as any).Sequencer) this.skip();
+          this.timeout(30000);
+          const shock = api().traps.actor().items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapShock0000");
+          if (!shock.flags.autoanimations?.isEnabled) {
+            const flags = api().traps.animationFlags("own:mqwTrapShock0000", shock.name);
+            await shock.update({ "flags.autoanimations": flags });
+            cleanup.push(() => shock.update({ "flags.-=autoanimations": null }));
+          }
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          const played: string[] = [];
+          const hook = Hooks.on("createSequencerEffect" as any, ((effect: any) => { played.push(effect?.data?.file ?? ""); }) as any);
+          cleanup.push(() => Hooks.off("createSequencerEffect" as any, hook));
+          const door = await makeDoor({ trap: { item: shock.uuid } });
+          await run("open", door);
+          assert.ok(await waitFor(() => played.some(f => f.startsWith("autoanimations.static.lightning.staticelectricity")), 8000), `static electricity played (${played.join(", ") || "nothing"})`);
+        });
+
         it("3.16 a trap set for a band uses it whoever opens the door; the config's Level band dropdown: automatic or a band, saved", async function (this: any) {
           await testMessage("3.16", "trap band");
           this.timeout(30000);

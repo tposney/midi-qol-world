@@ -217,6 +217,18 @@ export async function gmRunTrapItem(itemUuid: string, tokenUuid: string, band?: 
   const activity = trapActivityFor(activities as (TrapActivity & { name?: string, midiProperties?: { automationOnly?: boolean } })[], token.actor, band);
   if (!activity) return;
   new MidiQOL.TrapWorkflow(actor, activity, [token.object as Token.Implementation]);
+  animateTrap(copy!, token, actor);
+}
+
+type AutomatedAnimationsApi = { playAnimation(source: Token.Implementation, item: Item.Implementation, options: { targets: Token.Implementation[] }): Promise<unknown> };
+/** Automated Animations skips a use with no source token (the traps actor has none on the scene): the trap's animation
+ * (its item's AA entry, or AA's recognition of its name) played on the creature it went off on, as its own source */
+function animateTrap(item: Item.Implementation, token: TokenDocument.Implementation, actor: Actor.Implementation) {
+  const aa = (globalThis as { AutomatedAnimations?: AutomatedAnimationsApi }).AutomatedAnimations;
+  const target = token.object as Token.Implementation | null;
+  if (!aa || !game.modules.get("autoanimations")?.active || !target) return;
+  if ((actor.getActiveTokens(false, true) as TokenDocument.Implementation[]).some(t => t.parent === token.parent)) return;
+  void aa.playAnimation(target, item, { targets: [target] }).catch(err => console.error(`${MODULE_ID} | trap animation`, err));
 }
 
 /** Search (3c): the holders' armed traps with a find DC, not yet found by the searcher's side */
