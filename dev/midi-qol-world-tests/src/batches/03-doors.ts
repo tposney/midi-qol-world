@@ -206,6 +206,27 @@ export function registerDoorTests(quench: any) {
           assert.ok(await waitFor(() => played.some(f => f.startsWith("autoanimations.static.lightning.staticelectricity")), 8000), `static electricity played (${played.join(", ") || "nothing"})`);
         });
 
+        it("3.18 an item from elsewhere a trap used is copied to the traps actor once; deleting the item deletes its copy", async function (this: any) {
+          await testMessage("3.18", "trap copies");
+          this.timeout(30000);
+          const actor = api().traps.actor();
+          const [item] = await Item.createDocuments([{ name: "W3 copied trap", type: "feat", system: { activities: { w3copiedtrap0000: { _id: "w3copiedtrap0000", type: "damage",
+            activation: { type: "special" }, damage: { parts: [{ custom: { enabled: true, formula: "1" }, types: ["fire"] }] } } } } }] as any);
+          cleanup.push(() => (item as any).delete().catch(() => undefined));
+          const hp = me.actor.system.attributes.hp.value;
+          cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
+          const copies = () => actor.items.filter((i: any) => String(i.flags["midi-qol-world"]?.trapSource ?? "").startsWith(`${(item as any).uuid}@`));
+          const door = await makeDoor({ trap: { item: (item as any).uuid, resets: true } });
+          await run("open", door);
+          assert.ok(await waitFor(() => copies().length === 1, 8000), "copied once");
+          await run("close", door);
+          await run("open", door);
+          await settle(1500);
+          assert.equal(copies().length, 1, "the same copy used again");
+          await (item as any).delete();
+          assert.ok(await waitFor(() => copies().length === 0, 5000), "deleting the item deleted its copy");
+        });
+
         it("3.16 a trap set for a band uses it whoever opens the door; the config's Level band dropdown: automatic or a band, saved", async function (this: any) {
           await testMessage("3.16", "trap band");
           this.timeout(30000);

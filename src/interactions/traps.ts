@@ -158,8 +158,18 @@ export async function ensureTrapActor(): Promise<Actor.Implementation | undefine
   return actor as Actor.Implementation | undefined;
 }
 
-/** On startup the active GM makes the traps actor if there isn't one */
+/** The traps actor's copies of an item used from elsewhere (locks.ts gmRunTrapItem: flagged trapSource "<uuid>@<modified>") */
+export function trapCopiesOf(uuid: string): Item.Implementation[] {
+  return (trapActor()?.items.filter(i => String(i.getFlag(MODULE_ID as never, "trapSource" as never) ?? "").startsWith(`${uuid}@`)) ?? []) as Item.Implementation[];
+}
+
+/** On startup the active GM makes the traps actor if there isn't one; an item a trap used deleted, its copies go too */
 export function registerTraps() {
+  Hooks.on("deleteItem", (item: Item.Implementation) => {
+    if (!game.users?.activeGM?.isSelf || !item.uuid) return;
+    const copies = trapCopiesOf(item.uuid);
+    if (copies.length) void trapActor()!.deleteEmbeddedDocuments("Item", copies.map(i => i.id!)).catch(err => console.error(`${MODULE_ID} | trap copies`, err));
+  });
   Hooks.once("ready", async () => {
     if (!game.users?.activeGM?.isSelf) return;
     try {

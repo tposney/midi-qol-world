@@ -2,7 +2,7 @@ import type { ConfigPart, InteractionContext, InteractionDefinition, Interaction
 import { MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
-import { ensureTrapActor } from "./traps.js";
+import { ensureTrapActor, trapCopiesOf } from "./traps.js";
 import { LOCK_EVENTS, runObjectEvent } from "./behaviour.js";
 import { TRAP_BANDS, trapActivityFor } from "../logic.js";
 
@@ -206,7 +206,7 @@ export async function gmRunTrapItem(itemUuid: string, tokenUuid: string, band?: 
   let copy: Item.Implementation | undefined = source.parent === actor ? source as Item.Implementation
     : actor.items.find(i => i.getFlag(MODULE_ID as never, TRAP_SOURCE as never) === stamp) as Item.Implementation | undefined;
   if (!copy) {
-    const stale = actor.items.filter(i => String(i.getFlag(MODULE_ID as never, TRAP_SOURCE as never) ?? "").startsWith(`${source.uuid}@`));
+    const stale = trapCopiesOf(source.uuid ?? "");
     if (stale.length) await actor.deleteEmbeddedDocuments("Item", stale.map(i => i.id!));
     const data = source.toObject() as { _id?: string, flags?: Record<string, Record<string, unknown>> };
     delete data._id;
