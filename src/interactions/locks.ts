@@ -2,7 +2,7 @@ import type { ConfigPart, InteractionContext, InteractionDefinition, Interaction
 import { MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
-import { trapActor } from "./traps.js";
+import { ensureTrapActor } from "./traps.js";
 import { trapActivityFor } from "../logic.js";
 
 /*
@@ -194,7 +194,7 @@ export async function gmRunTrapItem(itemUuid: string, tokenUuid: string): Promis
   const source = await fromUuid(itemUuid);
   const token = fromUuidSync(tokenUuid) as TokenDocument.Implementation | null;
   if (!(source instanceof Item) || !token?.object) return;
-  const actor = await trapActor();
+  const actor = await ensureTrapActor();
   if (!actor) return;
   const stamp = `${source.uuid}@${(source as { _stats?: { modifiedTime?: number } })._stats?.modifiedTime ?? 0}`;
   let copy: Item.Implementation | undefined = source.parent === actor ? source as Item.Implementation

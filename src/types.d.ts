@@ -44,8 +44,8 @@ export interface WorldApi {
     groundItem: typeof import("./ground.js").groundItem; isGround: typeof import("./ground.js").isGround; CONTAINER_LOCK: string;
   };
   locks: Locks["locksApi"];
-  /** The traps actor (none until the active GM has made it); fill adds the traps it has never had (GM) */
-  traps: { actor: () => Promise<Actor.Implementation | undefined>, fill: () => Promise<void> };
+  /** The traps actor (made on startup by the active GM when there isn't one) */
+  traps: { actor: () => Actor.Implementation | undefined };
   objects: typeof import("./interactions/objects.js").objectsApi;
   targets: { world: Targets["worldTargetApi"] };
   use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;

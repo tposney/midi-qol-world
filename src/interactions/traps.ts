@@ -2,14 +2,12 @@ import { MODULE_ID } from "../constants.js";
 
 /*
  * The traps actor: the actor a trap's item is used by (a TrapWorkflow) when it goes off. The active GM makes it on
- * startup if there isn't one and fills it with traps, each added once (one the GM deletes doesn't come back): dnd5e's
- * SRD 5.2 traps from its 2024 equipment pack, and the module's own for common traps the SRD lacks. A trap item has an
- * activity per level band ("Trigger (5-10)"); the band of the creature that sets it off is used.
+ * startup when there isn't one, with dnd5e's SRD 5.2 traps from its 2024 equipment pack and the module's own for common
+ * traps the SRD lacks; an existing one is left as the GM has it. A trap item has an activity per level band
+ * ("Trigger (5-10)"); the band of the creature that sets it off is used.
  */
 
 const TRAP_ACTOR = "trapActor";
-/** The traps already added to the actor, by key ("dnd5e:<id>", "own:<id>") */
-const SEEDED = "trapsSeeded";
 const TRAP_KEY = "trapKey";
 
 /** dnd5e's SRD 5.2 traps (dnd5e.equipment24, folder Traps) */
@@ -80,58 +78,47 @@ function ownTrapData(trap: OwnTrap): Record<string, unknown> {
   };
 }
 
-/** The module's traps actor (the active GM makes it) */
-export async function trapActor(create = true): Promise<Actor.Implementation | undefined> {
-  const existing = game.actors?.find(a => !!a.getFlag(MODULE_ID as never, TRAP_ACTOR as never));
-  if (existing || !create) return existing as Actor.Implementation | undefined;
+/** The module's traps actor, if there is one */
+export function trapActor(): Actor.Implementation | undefined {
+  return game.actors?.find(a => !!a.getFlag(MODULE_ID as never, TRAP_ACTOR as never)) as Actor.Implementation | undefined;
+}
+
+/** The traps a new traps actor starts with: dnd5e's SRD traps, then the module's own */
+async function startingTraps(): Promise<Record<string, unknown>[]> {
+  const traps: Record<string, unknown>[] = [];
+  const pack = game.packs?.get(SRD_PACK);
+  for (const id of pack ? SRD_TRAPS : []) {
+    const doc = await pack!.getDocument(id).catch(() => undefined);
+    if (!(doc instanceof Item)) continue;
+    const data = game.items!.fromCompendium(doc as never, { keepId: true }) as Record<string, unknown>;
+    foundry.utils.setProperty(data, `flags.${MODULE_ID}.${TRAP_KEY}`, `dnd5e:${id}`);
+    traps.push(data);
+  }
+  for (const trap of OWN_TRAPS) {
+    const data = ownTrapData(trap);
+    foundry.utils.setProperty(data, `flags.${MODULE_ID}.${TRAP_KEY}`, `own:${trap.id}`);
+    traps.push(data);
+  }
+  return traps;
+}
+
+/** The traps actor, made with its traps when there isn't one (GM) */
+export async function ensureTrapActor(): Promise<Actor.Implementation | undefined> {
+  const existing = trapActor();
+  if (existing) return existing;
   const [actor] = await Actor.implementation.createDocuments([{
     name: game.i18n?.localize(`${MODULE_ID}.Lock.trapActor`) ?? "Midi-QOL: traps", type: "npc", img: "icons/svg/trap.svg",
-    flags: { [MODULE_ID]: { [TRAP_ACTOR]: true } }
-  }] as never);
+    flags: { [MODULE_ID]: { [TRAP_ACTOR]: true } }, items: await startingTraps()
+  }] as never, { keepId: true } as never);
   return actor as Actor.Implementation | undefined;
 }
 
-/** Whether an item is one of the traps actor's own */
-export function onTrapActor(item: Item): boolean {
-  return !!(item.parent instanceof Actor && item.parent.getFlag(MODULE_ID as never, TRAP_ACTOR as never));
-}
-
-/** The traps not yet added to the actor, added; the keys recorded so a deleted one isn't added again */
-export async function fillTrapActor(actor: Actor.Implementation): Promise<void> {
-  const seeded = new Set<string>((actor.getFlag(MODULE_ID as never, SEEDED as never) as string[] | undefined) ?? []);
-  const toAdd: Record<string, unknown>[] = [];
-  const keys: string[] = [];
-  const pack = game.packs?.get(SRD_PACK);
-  for (const id of SRD_TRAPS) {
-    const key = `dnd5e:${id}`;
-    if (seeded.has(key) || !pack) continue;
-    const doc = await pack.getDocument(id).catch(() => undefined);
-    if (!(doc instanceof Item)) continue;
-    const data = game.items!.fromCompendium(doc as never, { keepId: true }) as Record<string, unknown>;
-    foundry.utils.setProperty(data, `flags.${MODULE_ID}.${TRAP_KEY}`, key);
-    toAdd.push(data);
-    keys.push(key);
-  }
-  for (const trap of OWN_TRAPS) {
-    const key = `own:${trap.id}`;
-    if (seeded.has(key)) continue;
-    const data = ownTrapData(trap);
-    foundry.utils.setProperty(data, `flags.${MODULE_ID}.${TRAP_KEY}`, key);
-    toAdd.push(data);
-    keys.push(key);
-  }
-  if (!toAdd.length) return;
-  await actor.createEmbeddedDocuments("Item", toAdd as never, { keepId: true });
-  await actor.setFlag(MODULE_ID as never, SEEDED as never, [...seeded, ...keys] as never);
-}
-
-/** On startup the active GM makes sure the traps actor exists and holds the traps */
+/** On startup the active GM makes the traps actor if there isn't one */
 export function registerTraps() {
   Hooks.once("ready", async () => {
     if (!game.users?.activeGM?.isSelf) return;
     try {
-      const actor = await trapActor();
-      if (actor) await fillTrapActor(actor);
+      await ensureTrapActor();
     } catch (err) {
       console.error(`${MODULE_ID} | the traps actor`, err);
     }

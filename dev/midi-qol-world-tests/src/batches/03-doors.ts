@@ -155,27 +155,21 @@ export function registerDoorTests(quench: any) {
           assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === hp - 4, 6000), "4 piercing");
         });
 
-        it("3.10 the traps actor is made on startup with dnd5e's 8 SRD traps and the module's 5; a deleted trap isn't added back", async function (this: any) {
+        it("3.10 the traps actor is made on startup with dnd5e's 8 SRD traps and the module's 5", async function (this: any) {
           await testMessage("3.10", "traps actor");
           this.timeout(30000);
-          const actor = await api().traps.actor();
+          const actor = api().traps.actor();
           assert.ok(actor, "made on startup");
+          assert.equal(game.actors!.filter((a: any) => a.flags?.["midi-qol-world"]?.trapActor).length, 1, "one");
           const keys = (actor.items.contents as any[]).map(i => i.flags["midi-qol-world"]?.trapKey).filter(Boolean);
-          for (const id of ["dmgPoisonedDarts", "dmgPoisonedNeedl", "dmgSpikedPit0000", "dmgFallingNet000"]) assert.include(keys, `dnd5e:${id}`);
+          for (const id of ["dmgCollapsingRoo", "dmgFallingNet000", "dmgFirecastingSt", "dmgHiddenPit0000", "dmgPoisonedDarts", "dmgPoisonedNeedl", "dmgRollingStone0", "dmgSpikedPit0000"]) assert.include(keys, `dnd5e:${id}`);
           for (const id of ["mqwTrapArrow0000", "mqwTrapScythe000", "mqwTrapShock0000", "mqwTrapBolt00000", "mqwTrapGas000000"]) assert.include(keys, `own:${id}`);
-          assert.isAtLeast(actor.getFlag("midi-qol-world", "trapsSeeded").length, 13, "each recorded");
-          const gas = actor.items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapGas000000");
-          const data = gas.toObject();
-          await gas.delete();
-          cleanup.push(async () => { if (!actor.items.has(data._id)) await actor.createEmbeddedDocuments("Item", [data], { keepId: true }); });
-          await api().traps.fill();
-          assert.notOk(actor.items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapGas000000"), "not added back");
         });
 
         it("3.11 a door trapped with the traps actor's Electric Shock: the band for the opener's level, its full damage on a failed save", async function (this: any) {
           await testMessage("3.11", "trap actor item");
           this.timeout(30000);
-          const actor = await api().traps.actor();
+          const actor = api().traps.actor();
           const shock = actor.items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapShock0000");
           const level = me.actor.system.details.level ?? me.actor.system.details.cr ?? 1;
           // Its bands' dice: 2d10, 4d10, 10d10, 18d10; every die a 1 and the save a 1
