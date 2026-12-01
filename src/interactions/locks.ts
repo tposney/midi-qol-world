@@ -281,6 +281,9 @@ const ICONS: Record<LockAction, string> = {
   pick: "fa-solid fa-unlock-keyhole", force: "fa-solid fa-hammer", findTrap: "fa-solid fa-magnifying-glass", disarm: "fa-solid fa-screwdriver-wrench"
 };
 
+/** Each action's reach row on midi's Interactions tab, shared by every lockable kind (open and close, lock and unlock share one) */
+const REACH_GROUPS: Record<LockAction, string> = { open: "openClose", close: "openClose", unlock: "key", lock: "key", pick: "pick", force: "force", findTrap: "findTrap", disarm: "disarm" };
+
 type Snapshot = { state: LockState, broken: boolean, found: boolean, disarmed: boolean };
 const snapshot = (def: LockableDefinition, target: InteractionTarget, disposition: number): Snapshot => {
   const data = lockData(def, target);
@@ -339,7 +342,8 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
       return result;
     } : undefined;
     MidiQOL.interactions.register(`${prefix}.${id}`, {
-      label: textKey(def, id), icon: ICONS[id], targets: def.kind, range: 5, priority: base - LOCK_ACTIONS.indexOf(id), ...definition,
+      label: textKey(def, id), icon: ICONS[id], targets: def.kind, range: 5,
+      reachGroup: { id: `${MODULE_ID}.lock.${REACH_GROUPS[id]}`, label: lockKey(`reach.${REACH_GROUPS[id]}`) }, priority: base - LOCK_ACTIONS.indexOf(id), ...definition,
       ...(withEvents ? { run: withEvents } : {}),
       relevant: c => enabledFor(def) && def.holds(c.target) && definition.relevant(c),
       // One attempt (the rule): refused once tried; every attempt that was rolled is recorded on the holder
