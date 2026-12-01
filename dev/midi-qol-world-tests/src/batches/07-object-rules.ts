@@ -268,9 +268,10 @@ export function registerObjectRuleTests(quench: any) {
           editor.ed.selected = 0;
           editor.ed.expanded = true;
           await editor.render({ force: true });
-          await waitFor(() => !!editor.element.querySelector("[name='label']"), 3000);
-          assert.ok(editor.element.querySelector("[name='label']"), "the rule's pane open");
-          assert.isNull(editor.element.querySelector("select[name='who']"), "no For whom on an object's rule");
+          const field = (name: string) => editor.element.querySelector(`.midi-qol-entries [data-entries-at='0'][data-entries-field='${name}']`);
+          await waitFor(() => !!field("label"), 3000);
+          assert.ok(field("label"), "the rule's pane open");
+          assert.isNull(field("who.is"), "no For whom on an object's rule");
           const off = (globalThis as any).MidiQOL.entries.registerTriggers("object.door", ["w7.knocked"]);
           assert.isTrue(offered("object.door").has("w7.knocked"), "a module's trigger added");
           off();

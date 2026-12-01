@@ -1,4 +1,4 @@
-import type { ActionHandler, ActionSchema, EventDefinition, FoundEntry, InteractionContext } from "@midi-qol/types";
+import type { ActionHandler, ActionModel, EventDefinition, FoundEntry, InteractionContext } from "@midi-qol/types";
 import { MODULE_ID } from "../constants.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "../socket.js";
 import { partOf, partPath, RECORD } from "./record.js";
@@ -59,7 +59,7 @@ function collectFor(eventId: string) {
     if (!doc) return [];
     const only = context.event?.entry;
     return objectEntries(doc).filter(entry => onEvent(entry, eventId) && (!only || entry.id === only))
-      .map(entry => ({ entry: entry as unknown as FoundEntry["entry"], home: "object", document: doc, who: "owner", actor: context.actor }));
+      .map(entry => ({ entry: entry as unknown as FoundEntry["entry"], home: "object", document: doc, who: { is: "owner" }, actor: context.actor }));
   };
 }
 
@@ -226,23 +226,45 @@ async function soundAction(run: ActionRun) {
   return undefined;
 }
 
-const SCHEMAS: Record<string, { label: string, fields: ActionSchema["fields"] }> = {
-  objectState: { label: "Set the object's state", fields: [{ path: "set", label: "State", type: "string" },
-    { path: "step", label: "Step", type: "select", options: ["", "next", "previous"] }, { path: "object", label: "Object (uuid; empty: this one)", type: "string" }] },
-  show: { label: "Show or hide", fields: [{ path: "documents", label: "Documents (uuids)", type: "list" },
-    { path: "hidden", label: "Hidden", type: "select", options: ["true", "false", "toggle", "follow"] }] },
-  door: { label: "Set a door", fields: [{ path: "door", label: "Door (uuid)", type: "string" },
-    { path: "state", label: "State", type: "select", options: ["open", "closed", "locked", "toggle", "follow"] }] },
-  texture: { label: "Change a tile's image", fields: [{ path: "src", label: "Image", type: "string" }, { path: "tile", label: "Tile (uuid; empty: this one)", type: "string" }] },
-  reveal: { label: "Reveal", fields: [{ path: "text", label: "Text", type: "string" }, { path: "page", label: "Journal page (uuid)", type: "string" },
-    { path: "to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
-  examine: { label: "Examine (a skill check revealing what its total meets)", fields: [{ path: "skills", label: "Skills", type: "multiselect", options: { list: "skills" } },
-    { path: "to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
-  trap: { label: "Set off a trap", fields: [{ path: "item", label: "Trap item (uuid)", type: "string" },
-    { path: "band", label: "Level band", type: "select", options: trapBandOptions }] },
-  sound: { label: "Play a sound", fields: [{ path: "src", label: "Sound", type: "string" }, { path: "volume", label: "Volume", type: "number" },
-    { path: "everyone", label: "Everyone hears it", type: "boolean" }] }
-};
+/** Each action's data model (its fields in midi's entries form) and label; made once Foundry's fields exist */
+function actionModels(): Record<string, { label: string, model: ActionModel, initial: Record<string, unknown> }> {
+  const f = foundry.data.fields;
+  const { ListField, ComboField, SelectField, ManyField } = MidiQOL.entries.fields();
+  const opt = { required: false, blank: true } as const;
+  const str = (label: string) => new f.StringField({ ...opt, label });
+  const pick = (label: string, values: readonly string[], stored?: Record<string, unknown>) =>
+    new SelectField({ ...opt, label }, { choices: () => Object.fromEntries(values.map(v => [v, v])), stored });
+  const to = () => pick("To", ["self", "gm", "all"]);
+  const model = (fields: () => foundry.data.fields.DataSchema) => class extends foundry.abstract.DataModel<foundry.data.fields.DataSchema, null> {
+    static override defineSchema(): foundry.data.fields.DataSchema { return fields(); }
+  };
+  const skills = () => {
+    const table: Record<string, { label?: string }> = CONFIG.DND5E?.skills ?? {};
+    return Object.fromEntries(Object.entries(table).map(([id, skill]) => [id, game.i18n.localize(skill.label ?? id)]));
+  };
+  return {
+    objectState: { label: "Set the object's state", initial: { step: "next" },
+      model: model(() => ({ set: str("State"), step: pick("Step", ["next", "previous"]), object: str("Object (uuid; empty: this one)") })) },
+    show: { label: "Show or hide", initial: { documents: [], hidden: true },
+      model: model(() => ({ documents: new ListField({ ...opt, label: "Documents (uuids)" }),
+        hidden: pick("Hidden", ["true", "false", "toggle", "follow"], { true: true, false: false }) })) },
+    door: { label: "Set a door", initial: { state: "open" },
+      model: model(() => ({ door: str("Door (uuid)"), state: pick("State", ["open", "closed", "locked", "toggle", "follow"]) })) },
+    texture: { label: "Change a tile's image", initial: {},
+      model: model(() => ({ src: new f.FilePathField({ required: false, categories: ["IMAGE"], label: "Image" }), tile: str("Tile (uuid; empty: this one)") })) },
+    reveal: { label: "Reveal", initial: { to: "self" },
+      model: model(() => ({ text: str("Text"), page: str("Journal page (uuid)"), to: to() })) },
+    examine: { label: "Examine (a skill check revealing what its total meets)", initial: { skills: ["inv"], to: "self" },
+      model: model(() => ({ skills: new ManyField({ ...opt, label: "Skills" }, { choices: skills, list: true }), to: to(),
+        results: new f.ArrayField(new f.SchemaField({ dc: new f.NumberField({ required: true, integer: true, label: "DC" }), text: str("Text"), page: str("Journal page (uuid)") }), { required: false, label: "Results" }) })) },
+    trap: { label: "Set off a trap", initial: {},
+      model: model(() => ({ item: str("Trap item (uuid)"),
+        band: new ComboField({ ...opt, label: "Level band" }, { choices: () => Object.fromEntries(trapBandOptions().map(o => [o.value, o.label])) }) })) },
+    sound: { label: "Play a sound", initial: { volume: 0.8 },
+      model: model(() => ({ src: new f.FilePathField({ required: false, categories: ["AUDIO"], label: "Sound" }), volume: new f.NumberField({ required: false, nullable: true, min: 0, max: 1, label: "Volume" }),
+        everyone: new f.BooleanField({ required: false, label: "Everyone hears it" }) })) }
+  };
+}
 
 /* The use interaction */
 
@@ -406,11 +428,10 @@ export function registerObjectBehaviour() {
   for (const [id, key] of [[USED_EVENT, "used"], [STATE_EVENT, "state"], ...Object.entries(REGION_EVENTS).map(([k, v]) => [v, k] as const),
     ...Object.entries(LOCK_EVENTS).map(([k, v]) => [v, k] as const)] as const)
     MidiQOL.entries.registerEvent(id, { collect: collectFor(id), wording: { sentence: `${MODULE_ID}.Object.Event.${key}`, group: "happens", only: "object" } });
-  for (const key of ["objectState", "show", "door", "texture", "reveal"])
-    MidiQOL.entries.registerAction(key, sceneAction(key), { schema: { fields: SCHEMAS[key].fields }, label: SCHEMAS[key].label });
-  MidiQOL.entries.registerAction("sound", soundAction, { schema: { fields: SCHEMAS.sound.fields }, label: SCHEMAS.sound.label });
-  MidiQOL.entries.registerAction("trap", trapAction, { schema: { fields: SCHEMAS.trap.fields }, label: SCHEMAS.trap.label });
-  MidiQOL.entries.registerAction("examine", examineAction, { schema: { fields: SCHEMAS.examine.fields }, label: SCHEMAS.examine.label });
+  const models = actionModels();
+  const handlers: Record<string, ActionHandler> = { sound: soundAction, trap: trapAction, examine: examineAction };
+  for (const [key, { label, model, initial }] of Object.entries(models))
+    MidiQOL.entries.registerAction(key, handlers[key] ?? sceneAction(key), { label, model, initial });
   registerGMHandler("objectAction", gmObjectAction);
   registerUseInteraction();
   for (const name of PLACEABLES) Hooks.on(`preUpdate${name}` as never, ((_doc: unknown, changes: Record<string, unknown>) => parseRules(changes)) as never);
