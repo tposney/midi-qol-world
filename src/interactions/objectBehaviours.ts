@@ -46,18 +46,17 @@ export interface ObjectBehaviour {
 
 export const OBJECT_BEHAVIOURS: readonly ObjectBehaviour[] = [
   { id: "toggle", documents: ANY, states: ON_OFF, notDoors: true,
-    rule: doc => ({ id: "toggle", on: "object.used", label: useLabel("use", doc), do: [{ objectState: { step: "next" } }] }) },
+    rule: doc => ({ id: "toggle", on: "object.used", label: useLabel("use", doc), do: [{ type: "objectState", step: "next" }] }) },
   { id: "doorFollows", documents: ANY, states: ON_OFF, notDoors: true,
-    rule: () => ({ id: "door", on: "object.state", do: [{ door: { door: "", state: "follow" } }] }) },
+    rule: () => ({ id: "door", on: "object.state", do: [{ type: "door", door: "", state: "follow" }] }) },
   { id: "showFollows", documents: ANY, states: ON_OFF, notDoors: true,
-    rule: () => ({ id: "show", on: "object.state", do: [{ show: { documents: [], hidden: "follow" } }] }) },
+    rule: () => ({ id: "show", on: "object.state", do: [{ type: "show", documents: [], hidden: "follow" }] }) },
   { id: "examine", documents: ANY,
-    rule: doc => ({ id: "examine", on: "object.used", label: useLabel("examine", doc), takes: "none", do: [{ examine: { skills: ["inv", "prc"], to: "self",
-      results: [{ dc: 10, text: say("examine.low") }, { dc: 15, text: say("examine.high") }] } }] }) },
+    rule: doc => ({ id: "examine", on: "object.used", label: useLabel("examine", doc), takes: "none", do: [{ type: "examine", skills: ["inv", "prc"], to: "self", results: [{ dc: 10, text: say("examine.low") }, { dc: 15, text: say("examine.high") }] }] }) },
   { id: "read", documents: ANY,
-    rule: doc => ({ id: "read", on: "object.used", label: useLabel("read", doc), takes: "none", do: [{ reveal: { text: say("read.text"), to: "self" } }] }) },
+    rule: doc => ({ id: "read", on: "object.used", label: useLabel("read", doc), takes: "none", do: [{ type: "reveal", text: say("read.text"), to: "self" }] }) },
   { id: "trapWhenEntered", documents: ["Region"], regionBehavior: true,
-    rule: () => ({ id: "trap", on: "object.entered", do: [{ trap: { item: defaultTrap() } }] }) }
+    rule: () => ({ id: "trap", on: "object.entered", do: [{ type: "trap", item: defaultTrap() }] }) }
 ];
 
 const isDoor = (doc: unknown) => doc instanceof WallDocument && !!(doc as WallDocument.Implementation).door;

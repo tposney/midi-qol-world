@@ -9,7 +9,7 @@ const CARRIED = 'midi-qol-world.carriedContainer';
 export function registerGroundTests(quench: any) {
     quench.registerBatch('quench.midi-qol-world.ground', (context: any) => {
         const { game, canvas, ui, CONFIG, Item, MidiQOL, foundry, fromUuidSync } = globals();
-        const { describe, it, before, after, afterEach, assert } = context;
+        const { describe, it, before, after, beforeEach, afterEach, assert } = context;
         const cleanup: (() => any)[] = [];
         let me: any, savedCurrency: any, savedDragDrop: any;
         const grid = () => canvas.grid.size;
@@ -61,9 +61,12 @@ export function registerGroundTests(quench: any) {
                 const folder = game.folders.find((f: any) => f.getFlag(MOD, 'groundFolder'));
                 if (folder && !folder.contents.length) await folder.delete();
             });
+            /** actor1's items before each test: anything a test leaves on it goes after it */
+            let held: Set<string> = new Set();
+            beforeEach(function (this: any) { held = new Set(me.actor.items.map((i: any) => i.id)); });
             afterEach(async function (this: any) {
                 for (const undo of cleanup.splice(0).reverse()) { try { await undo(); } catch { /* gone */ } }
-                const taken = me.actor.items.filter((i: any) => i.name.startsWith(PREFIX)).map((i: any) => i.id);
+                const taken = me.actor.items.filter((i: any) => i.name.startsWith(PREFIX) || !held.has(i.id)).map((i: any) => i.id);
                 if (taken.length) await me.actor.deleteEmbeddedDocuments('Item', taken);
                 await me.actor.update({ 'system.currency': savedCurrency });
                 await wait(200);

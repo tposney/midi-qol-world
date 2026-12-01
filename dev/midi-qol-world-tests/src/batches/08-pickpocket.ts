@@ -12,7 +12,7 @@ export function registerPickpocketTests(quench: any) {
   quench.registerBatch(
     "quench.midi-qol-world.pickpocket",
     (context: any) => {
-      const { describe, it, before, afterEach } = context;
+      const { describe, it, before, beforeEach, afterEach } = context;
       const assert: any = context.assert;
       const MQ = () => (globalThis as any).MidiQOL;
       const ID = "midi-qol-world.pickpocket";
@@ -40,8 +40,13 @@ export function registerPickpocketTests(quench: any) {
 
       describe("8. Pickpocket Tests", function (this: any) {
         before(function (this: any) { me = getToken(actor1Name)!.document; orc = getToken(target2Name)!.document; });
+        /** The pickpocket's items before each test: anything a test leaves on it goes after it */
+        let held: Set<string> = new Set();
+        beforeEach(function (this: any) { held = new Set(me.actor.items.map((i: any) => i.id)); });
         afterEach(async function (this: any) {
           for (const undo of cleanup.splice(0).reverse()) { try { await undo(); } catch { /* gone */ } }
+          const left = me.actor.items.filter((i: any) => !held.has(i.id)).map((i: any) => i.id);
+          if (left.length) await me.actor.deleteEmbeddedDocuments("Item", left);
         });
 
         it("8.1 offered on a creature within reach as coins or an item; not on itself; out of reach refused", async function (this: any) {

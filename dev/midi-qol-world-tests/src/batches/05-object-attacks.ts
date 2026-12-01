@@ -271,7 +271,7 @@ export function registerObjectAttackTests(quench: any) {
           this.timeout(40000);
           await rule(true);
           const wall = await door();
-          await wall.update({ "flags.midi-qol-world.interactable.entries": [{ id: "burn", on: "hit", do: [{ damage: "7", type: "fire", to: "attacker" }] }] });
+          await wall.update({ "flags.midi-qol-world.interactable.entries": [{ id: "burn", on: "hit", do: [{ type: "damage", formula: "7", damageType: "fire", to: "attacker" }] }] });
           const item = await weapon();
           const before = me.actor.system.attributes.hp.value;
           cleanup.push(() => me.actor.update({ "system.attributes.hp.value": before }));

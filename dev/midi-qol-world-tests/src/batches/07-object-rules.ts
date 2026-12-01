@@ -38,8 +38,8 @@ export function registerObjectRuleTests(quench: any) {
         return { door, light, tile };
       }
       const LEVER = [
-        { id: "lever", on: "object.used", label: "Pull the lever", do: [{ objectState: { step: "next" } }, { door: { door: "@door", state: "toggle" } }] },
-        { id: "lamp", on: "object.state", do: [{ show: { documents: ["@light"], hidden: false }, if: "event.to === 'on'" }, { show: { documents: ["@light"], hidden: true }, if: "event.to === 'off'" }] }
+        { id: "lever", on: "object.used", label: "Pull the lever", do: [{ type: "objectState", step: "next" }, { type: "door", door: "@door", state: "toggle" }] },
+        { id: "lamp", on: "object.state", do: [{ type: "show", documents: ["@light"], hidden: false, if: "event.to === 'on'" }, { type: "show", documents: ["@light"], hidden: true, if: "event.to === 'off'" }] }
       ];
       const state = (tile: any) => tile.flags[MOD]?.interactable?.state?.value;
 
@@ -68,7 +68,7 @@ export function registerObjectRuleTests(quench: any) {
         it("7.14 a rule's limit on an object counts on the object: twice in total, a third pull does nothing; the count is the lever's, not the creature's; the config shows it, Reset clears it", async function (this: any) {
           await testMessage("7.14", "object limits");
           this.timeout(30000);
-          const { tile } = await leverRoom([{ id: "lever", on: "object.used", label: "Pull the lever", takes: "none", limit: { per: "total", max: 2 }, do: [{ objectState: { step: "next" } }] }]);
+          const { tile } = await leverRoom([{ id: "lever", on: "object.used", label: "Pull the lever", takes: "none", limit: { per: "total", max: 2 }, do: [{ type: "objectState", step: "next" }] }]);
           const pull = () => MQ().interactions.run(`${MOD}.object.use#lever`, me, tile);
           await pull();
           assert.ok(await waitFor(() => state(tile) === "on", 5000), "first pull: on");
@@ -122,7 +122,7 @@ export function registerObjectRuleTests(quench: any) {
           await testMessage("7.4", "examine");
           this.timeout(30000);
           const results = [{ dc: 5, text: "W7 scratches on the floor" }, { dc: 15, text: "W7 a loose stone" }, { dc: 99, text: "W7 the hidden rune" }];
-          const { tile } = await leverRoom([{ id: "look", on: "object.used", label: "Examine the statue", takes: "none", do: [{ examine: { skills: ["inv", "prc"], results, to: "self" } }] }]);
+          const { tile } = await leverRoom([{ id: "look", on: "object.used", label: "Examine the statue", takes: "none", do: [{ type: "examine", skills: ["inv", "prc"], results, to: "self" }] }]);
           const random = CONFIG.Dice.randomUniform;
           CONFIG.Dice.randomUniform = () => 0.001;
           cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
@@ -139,7 +139,7 @@ export function registerObjectRuleTests(quench: any) {
           await testMessage("7.5", "check then else");
           this.timeout(30000);
           const rule = (dc: number) => [{ id: "push", on: "object.used", label: "Push the statue", takes: "none",
-            do: [{ check: { skill: ["ath"], dc }, then: [{ objectState: { set: "on" } }], else: [{ objectState: { set: "stuck" } }] }] }];
+            do: [{ type: "check", skill: ["ath"], dc, then: [{ type: "objectState", set: "on" }], else: [{ type: "objectState", set: "stuck" }] }] }];
           const random = CONFIG.Dice.randomUniform;
           cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
           const easy = await leverRoom(rule(5));
@@ -162,7 +162,7 @@ export function registerObjectRuleTests(quench: any) {
           // Two squares north of actor1 (south is actor2's), on its level (a region on no level holds no one)
           const region = await make("Region", { name: "W7 pressure plate", levels: [me.level], shapes: [{ type: "rectangle", x: x, y: y - 2 * g, width: g, height: g }],
             behaviors: [{ type: `${MOD}.rules`, system: {} }],
-            flags: { [MOD]: { interactable: { entries: [{ id: "plate", on: "object.entered", do: [{ trap: { item: shock.uuid } }] }] } } } });
+            flags: { [MOD]: { interactable: { entries: [{ id: "plate", on: "object.entered", do: [{ type: "trap", item: shock.uuid }] }] } } } });
           assert.ok(region.behaviors.some((b: any) => b.type === `${MOD}.rules`), "the behaviour");
           const hp = me.actor.system.attributes.hp.value;
           const home = { x, y };
@@ -204,8 +204,8 @@ export function registerObjectRuleTests(quench: any) {
           assert.deepEqual(tile.flags[MOD].interactable.state.states, ["off", "on"], "states from Toggle");
           // What the GM fills in: the door and the light
           const entries = foundry.utils.deepClone(api().behaviour.entries(tile));
-          entries.find((e: any) => e.id === "door").do[0].door.door = door.uuid;
-          entries.find((e: any) => e.id === "show").do[0].show.documents = [light.uuid];
+          entries.find((e: any) => e.id === "door").do[0].door = door.uuid;
+          entries.find((e: any) => e.id === "show").do[0].documents = [light.uuid];
           await tile.update({ [`flags.${MOD}.interactable.entries`]: entries });
           const offer = MQ().interactions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#toggle`);
           // A tile is named after its image ("Lever"); without a name, the plain verb
@@ -238,7 +238,7 @@ export function registerObjectRuleTests(quench: any) {
           this.timeout(20000);
           const x = me._source.x - 3 * canvas!.grid!.size;
           const wall = await make("Wall", { c: [x, me._source.y, x, me._source.y + canvas!.grid!.size], door: 1,
-            flags: { [MOD]: { interactable: { entries: [{ id: "burn", on: "hit", do: [{ damage: "2d6", type: "fire", to: "attacker" }] }] } } } });
+            flags: { [MOD]: { interactable: { entries: [{ id: "burn", on: "hit", do: [{ type: "damage", formula: "2d6", damageType: "fire", to: "attacker" }] }] } } } });
           await settingsFor(wall).render({ force: true });
           cleanup.push(() => settingsFor(wall).close());
           assert.ok(await waitFor(() => !!settingsFor(wall).element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the Rules part");
@@ -289,7 +289,7 @@ export function registerObjectRuleTests(quench: any) {
           const rule = api().behaviour.entries(region)[0];
           assert.equal(rule.on, "object.entered");
           const darts = api().traps.actor().items.find((i: any) => i.flags[MOD]?.trapKey === "dnd5e:dmgPoisonedDarts");
-          assert.equal(rule.do[0].trap.item, darts.uuid);
+          assert.equal(rule.do[0].item, darts.uuid);
           await api().behaviour.add(region, "trapWhenEntered");
           await closeEditors();
           assert.equal(region.behaviors.filter((b: any) => b.type === `${MOD}.rules`).length, 1, "one behaviour");
@@ -323,11 +323,11 @@ export function registerObjectRuleTests(quench: any) {
           const [trapItem] = await Item.createDocuments([{ name: "W7 door trap", type: "feat", system: { activities: { w7trapdamage0000: { _id: "w7trapdamage0000", type: "damage",
             activation: { type: "special" }, damage: { parts: [{ custom: { enabled: true, formula: "3" }, types: ["fire"] }] } } } } }] as any);
           cleanup.push(() => (trapItem as any).delete());
-          const say = (text: string) => ({ reveal: { text, to: "self" } });
+          const say = (text: string) => ({ type: "reveal", text, to: "self" });
           const rules = [
             { id: "u", on: "object.unlocked", do: [say("W7 unlocked")] },
-            { id: "o", on: "object.opened", do: [{ show: { documents: [light.uuid], hidden: false } }, say("W7 opened")] },
-            { id: "c", on: "object.closed", do: [{ show: { documents: [light.uuid], hidden: true } }] },
+            { id: "o", on: "object.opened", do: [{ type: "show", documents: [light.uuid], hidden: false }, say("W7 opened")] },
+            { id: "c", on: "object.closed", do: [{ type: "show", documents: [light.uuid], hidden: true }] },
             { id: "t", on: "object.trapTriggered", do: [say("W7 sprung")] }
           ];
           const door = await make("Wall", { c: [x, y - g, x, y], door: CONST.WALL_DOOR_TYPES.DOOR, ds: CONST.WALL_DOOR_STATES.LOCKED,
@@ -356,7 +356,7 @@ export function registerObjectRuleTests(quench: any) {
           const x = me._source.x - squares * g, y = me._source.y;
           const events = ["opened", "closed", "locked", "unlocked"];
           const tag = `W7.${foundry.utils.randomID(4)}`;
-          const entries = events.map(e => ({ id: e, on: `object.${e}`, do: [{ reveal: { text: `${tag} ${e}`, to: "self" } }] }));
+          const entries = events.map(e => ({ id: e, on: `object.${e}`, do: [{ type: "reveal", text: `${tag} ${e}`, to: "self" }] }));
           const door = await make("Wall", { c: [x, y - g, x, y], door: CONST.WALL_DOOR_TYPES.DOOR, ds, flags: { [MOD]: { interactable: { entries } } } });
           const before = new Set(game.messages!.map((m: any) => m.id));
           const said = () => game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string)
@@ -386,7 +386,7 @@ export function registerObjectRuleTests(quench: any) {
           await settle();
           assert.deepEqual(said().slice(5), ["closed"], "midi's Close: one closed event");
           // An object's rule opening the door: the door's own rule hears it
-          const { tile } = await leverRoom([{ id: "pull", on: "object.used", do: [{ door: { door: door.uuid, state: "open" } }] }]);
+          const { tile } = await leverRoom([{ id: "pull", on: "object.used", do: [{ type: "door", door: door.uuid, state: "open" }] }]);
           assert.isTrue((await MQ().interactions.run(`${MOD}.object.use#pull`, me, tile)).done, "the lever used");
           assert.ok(await waitFor(() => door.ds === states.OPEN && said().length === 7, 5000), `the lever opened it: ${said().join(", ")}`);
           assert.equal(said()[6], "opened");

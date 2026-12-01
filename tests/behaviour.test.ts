@@ -15,12 +15,11 @@ test("states: a named one (only one it lists), or a step that cycles, or stops a
 });
 
 test("the GM applies only an action stored on the object, at any depth", () => {
-  const entries = [{ do: [{ objectState: { step: "next" } }, { check: { skill: ["ath"], dc: 12 }, then: [{ door: { door: "Scene.s.Wall.w", state: "open" } }],
-    else: [{ show: { documents: ["Scene.s.AmbientLight.l"], hidden: false } }] }] }];
-  assert.ok(actionStored(entries, { objectState: { step: "next" } }));
-  assert.ok(actionStored(entries, { door: { door: "Scene.s.Wall.w", state: "open" } }), "in a then");
-  assert.ok(actionStored(entries, { show: { documents: ["Scene.s.AmbientLight.l"], hidden: false } }), "in an else");
-  assert.ok(!actionStored(entries, { door: { door: "Scene.s.Wall.other", state: "open" } }), "another door");
-  assert.ok(!actionStored(entries, { show: { documents: ["Scene.s.AmbientLight.l", "Scene.s.Tile.t"], hidden: false } }), "more documents");
-  assert.ok(!actionStored([], { objectState: { step: "next" } }));
+  const entries = [{ do: [{ type: "objectState", step: "next" }, { type: "check", skill: ["ath"], dc: 12, then: [{ type: "door", door: "Scene.s.Wall.w", state: "open" }], else: [{ type: "show", documents: ["Scene.s.AmbientLight.l"], hidden: false }] }] }];
+  assert.ok(actionStored(entries, { type: "objectState", step: "next" }));
+  assert.ok(actionStored(entries, { type: "door", door: "Scene.s.Wall.w", state: "open" }), "in a then");
+  assert.ok(actionStored(entries, { type: "show", documents: ["Scene.s.AmbientLight.l"], hidden: false }), "in an else");
+  assert.ok(!actionStored(entries, { type: "door", door: "Scene.s.Wall.other", state: "open" }), "another door");
+  assert.ok(!actionStored(entries, { type: "show", documents: ["Scene.s.AmbientLight.l", "Scene.s.Tile.t"], hidden: false }), "more documents");
+  assert.ok(!actionStored([], { type: "objectState", step: "next" }));
 });

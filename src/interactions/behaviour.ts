@@ -169,8 +169,8 @@ async function gmObjectAction(this: SocketContext, data: { object: string, key: 
   const doc = fromUuidSync(data.object) as SceneDoc | null;
   const apply = appliers.get(data.key);
   if (!doc || !(doc.parent instanceof Scene) || !apply || !storedAction(doc, data.action)) return undefined;
-  const params = data.action[data.key];
-  return apply(doc, params && typeof params === "object" ? params as Record<string, unknown> : {}, requester(this), data.extra);
+  const { type: _type, if: _if, then: _then, else: _else, on: _on, label: _label, ...params } = data.action;
+  return apply(doc, params, requester(this), data.extra);
 }
 
 /** A scene action's handler: on an object, through the GM; a state change then runs the object's state event */
@@ -192,7 +192,7 @@ function sceneAction(key: string) {
 /** Examine: the creature's best of the skills rolled; the GM reveals each result the total meets; success when it meets the lowest */
 async function examineAction(run: ActionRun) {
   const doc = run.found.document as SceneDoc;
-  const params = (run.action.examine ?? {}) as Record<string, unknown>;
+  const params = run.action as Record<string, unknown>;
   const actor = run.context.actor as Actor.Implementation & { system: { skills?: Record<string, { total?: number }> } };
   if (run.found.home !== "object" || !doc?.uuid || !actor) return undefined;
   const skills = [params.skills ?? params.skill ?? "inv"].flat().filter((s): s is string => typeof s === "string");
@@ -220,28 +220,28 @@ const tokenOf = (actor: Actor.Implementation, doc: SceneDoc) => (actor.getActive
 
 /** A sound, heard by everyone (or only the user) */
 async function soundAction(run: ActionRun) {
-  const params = (run.action.sound ?? {}) as { src?: string, volume?: number, everyone?: boolean };
+  const params = run.action as { src?: string, volume?: number, everyone?: boolean };
   if (!params.src) return undefined;
   await foundry.audio.AudioHelper.play({ src: params.src, volume: params.volume ?? 0.8, loop: false }, params.everyone !== false);
   return undefined;
 }
 
 const SCHEMAS: Record<string, { label: string, fields: ActionSchema["fields"] }> = {
-  objectState: { label: "Set the object's state", fields: [{ path: "objectState.set", label: "State", type: "string" },
-    { path: "objectState.step", label: "Step", type: "select", options: ["", "next", "previous"] }, { path: "objectState.object", label: "Object (uuid; empty: this one)", type: "string" }] },
-  show: { label: "Show or hide", fields: [{ path: "show.documents", label: "Documents (uuids)", type: "list" },
-    { path: "show.hidden", label: "Hidden", type: "select", options: ["true", "false", "toggle", "follow"] }] },
-  door: { label: "Set a door", fields: [{ path: "door.door", label: "Door (uuid)", type: "string" },
-    { path: "door.state", label: "State", type: "select", options: ["open", "closed", "locked", "toggle", "follow"] }] },
-  texture: { label: "Change a tile's image", fields: [{ path: "texture.src", label: "Image", type: "string" }, { path: "texture.tile", label: "Tile (uuid; empty: this one)", type: "string" }] },
-  reveal: { label: "Reveal", fields: [{ path: "reveal.text", label: "Text", type: "string" }, { path: "reveal.page", label: "Journal page (uuid)", type: "string" },
-    { path: "reveal.to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
-  examine: { label: "Examine (a skill check revealing what its total meets)", fields: [{ path: "examine.skills", label: "Skills", type: "multiselect", options: { list: "skills" } },
-    { path: "examine.to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
-  trap: { label: "Set off a trap", fields: [{ path: "trap.item", label: "Trap item (uuid)", type: "string" },
-    { path: "trap.band", label: "Level band", type: "select", options: trapBandOptions }] },
-  sound: { label: "Play a sound", fields: [{ path: "sound.src", label: "Sound", type: "string" }, { path: "sound.volume", label: "Volume", type: "number" },
-    { path: "sound.everyone", label: "Everyone hears it", type: "boolean" }] }
+  objectState: { label: "Set the object's state", fields: [{ path: "set", label: "State", type: "string" },
+    { path: "step", label: "Step", type: "select", options: ["", "next", "previous"] }, { path: "object", label: "Object (uuid; empty: this one)", type: "string" }] },
+  show: { label: "Show or hide", fields: [{ path: "documents", label: "Documents (uuids)", type: "list" },
+    { path: "hidden", label: "Hidden", type: "select", options: ["true", "false", "toggle", "follow"] }] },
+  door: { label: "Set a door", fields: [{ path: "door", label: "Door (uuid)", type: "string" },
+    { path: "state", label: "State", type: "select", options: ["open", "closed", "locked", "toggle", "follow"] }] },
+  texture: { label: "Change a tile's image", fields: [{ path: "src", label: "Image", type: "string" }, { path: "tile", label: "Tile (uuid; empty: this one)", type: "string" }] },
+  reveal: { label: "Reveal", fields: [{ path: "text", label: "Text", type: "string" }, { path: "page", label: "Journal page (uuid)", type: "string" },
+    { path: "to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
+  examine: { label: "Examine (a skill check revealing what its total meets)", fields: [{ path: "skills", label: "Skills", type: "multiselect", options: { list: "skills" } },
+    { path: "to", label: "To", type: "select", options: ["self", "gm", "all"] }] },
+  trap: { label: "Set off a trap", fields: [{ path: "item", label: "Trap item (uuid)", type: "string" },
+    { path: "band", label: "Level band", type: "select", options: trapBandOptions }] },
+  sound: { label: "Play a sound", fields: [{ path: "src", label: "Sound", type: "string" }, { path: "volume", label: "Volume", type: "number" },
+    { path: "everyone", label: "Everyone hears it", type: "boolean" }] }
 };
 
 /* The use interaction */
