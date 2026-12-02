@@ -358,9 +358,10 @@ export function registerDoorTests(quench: any) {
           const sections = settingsFor(door).element.querySelectorAll("[data-midi-interactions]");
           assert.equal(sections.length, 1, "one section");
           const parts = Array.from(sections[0].querySelectorAll("fieldset.midi-qol-part")) as HTMLElement[];
-          const which = parts.map(p => p.matches("[data-midi-search]") ? "search" : p.matches("[data-midi-access]") ? "access" : p.matches("[data-midi-lock]") ? "lock" : p.matches("[data-midi-trap]") ? "trap" : p.matches("[data-midi-object]") ? "object" : p.matches("[data-midi-world-rules]") ? "rules" : "?");
-          assert.deepEqual(which, ["search", "access", "lock", "trap", "object", "rules"]);
-          assert.deepEqual(parts.map(p => !p.hidden), [false, false, true, false, false, false], "only the lock shown");
+          const which = parts.map(p => p.matches("[data-midi-search]") ? "search" : p.matches("[data-midi-access]") ? "access" : p.matches("[data-midi-lock]") ? "lock" : p.matches("[data-midi-trap]") ? "trap" : p.matches("[data-midi-object]") ? "object" : p.matches("[data-midi-world-rules]") ? "behaviour" : p.querySelector(".midi-qol-entries") ? "rules" : "?");
+          // Behaviour: the object's ready-made behaviours and states; Rules: midi's own part, the entries form
+          assert.deepEqual(which, ["search", "access", "lock", "trap", "object", "behaviour", "rules"]);
+          assert.deepEqual(parts.map(p => !p.hidden), [false, false, true, false, false, false, true], "only the lock in use; midi's Rules has no toggle");
           const toggle = (order: number) => sections[0].querySelector(`[data-midi-part-toggle='${order}']`) as HTMLInputElement;
           assert.isTrue(toggle(20).checked, "the Lock toggle on");
           const lock = sections[0].querySelector("[data-midi-lock='midi-qol-world.door']");

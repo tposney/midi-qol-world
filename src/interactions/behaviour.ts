@@ -227,7 +227,7 @@ async function soundAction(run: ActionRun) {
 }
 
 /** Each action's data model (its fields in midi's entries form) and label; made once Foundry's fields exist */
-function actionModels(): Record<string, { label: string, model: ActionModel, initial: Record<string, unknown> }> {
+function actionModels(): Record<string, { label: string, model: ActionModel, initial: Record<string, unknown>, variants?: string }> {
   const f = foundry.data.fields;
   const { ListField, ComboField, SelectField, ManyField } = MidiQOL.entries.fields();
   const opt = { required: false, blank: true } as const;
@@ -243,7 +243,7 @@ function actionModels(): Record<string, { label: string, model: ActionModel, ini
     return Object.fromEntries(Object.entries(table).map(([id, skill]) => [id, game.i18n.localize(skill.label ?? id)]));
   };
   return {
-    objectState: { label: "Set the object's state", initial: { step: "next" },
+    objectState: { label: "Set the object's state", initial: { step: "next" }, variants: "set?",
       model: model(() => ({ set: str("State"), step: pick("Step", ["next", "previous"]), object: str("Object (uuid; empty: this one)") })) },
     show: { label: "Show or hide", initial: { documents: [], hidden: true },
       model: model(() => ({ documents: new ListField({ ...opt, label: "Documents (uuids)" }),
@@ -330,7 +330,7 @@ export function objectLimitCounts(doc: SceneDoc, entries: Entry[] = objectEntrie
   });
 }
 
-/** The object's Rules tab: what it does (behaviours to add, its rules in words, the editor), its own states, limits used */
+/** The object's behaviours (ready-made rules to add), its own states and limits used: its rules are edited in midi's Rules part, next to it */
 function rulesPart(doc: SceneDoc) {
   const state = objectState(doc);
   const entries = objectEntries(doc);
@@ -338,30 +338,12 @@ function rulesPart(doc: SceneDoc) {
   fieldset.dataset.midiWorldRules = "true";
   const states = foundry.applications.fields.createTextInput({ name: partPath("state", "states"), value: (state.states ?? []).join(", ") });
   const value = foundry.applications.fields.createTextInput({ name: partPath("state", "value"), value: state.value ?? "" });
-  const rules = document.createElement("textarea");
-  rules.name = partPath("entries");
-  rules.rows = 8;
-  rules.value = entries.length ? JSON.stringify(entries, null, 1) : "";
-  // midi's entry editor on the object (its sentence view), saved to the record; the JSON under a fold for the rest
-  const edit = document.createElement("button");
-  edit.type = "button";
-  edit.dataset.midiWorldEditRules = "true";
-  edit.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> ${say("editRules", { count: String(entries.length) })}`;
-  edit.addEventListener("click", () => openRulesEditor(doc));
-  const json = document.createElement("details");
-  const summary = document.createElement("summary");
-  summary.textContent = say("rules");
-  json.append(summary, foundry.applications.fields.createFormGroup({ label: say("rules"), hint: say("rulesHint"), input: rules, stacked: true }));
-  // Its rules in words, one line each
-  const words = document.createElement("ul");
-  for (const line of MidiQOL.entries.inWords(doc as foundry.abstract.Document.Any)) words.append(Object.assign(document.createElement("li"), { textContent: line }));
   // A door has its own states (closed, open, locked): its own list is for levers and the like
   const isDoorWall = doc instanceof WallDocument && !!(doc as WallDocument.Implementation).door;
   if (!isDoorWall) fieldset.append(
     foundry.applications.fields.createFormGroup({ label: say("states"), hint: say("statesHint"), input: states }),
     foundry.applications.fields.createFormGroup({ label: say("state"), input: value }));
   fieldset.prepend(...behaviourPicker(doc));
-  fieldset.append(...(words.childElementCount ? [words] : []), edit, json);
   // Its rules' limits are counted on it (midi's flags.midi-qol.entryLimits): what was used, and the GM's reset
   const used = objectLimitCounts(doc, entries);
   if (used.length) fieldset.append(MidiQOL.interactions.config.status(say("limitsUsed", { used: used.join(", ") }),
@@ -399,11 +381,9 @@ export function registerObjectBehaviourType() {
   (CONFIG.RegionBehavior.dataModels as unknown as Record<string, unknown>)[RULES_BEHAVIOR] = RulesBehavior;
 }
 
-/** The object's rules edited: the item view (Midi QOL Editor) where it is active, else the Rules part of the object's Midi QOL settings */
+/** The object's rules edited: midi's Rules part of the object's Midi QOL settings (the entries form, as on items) */
 export function openRulesEditor(doc: SceneDoc) {
-  const Editor = (MidiQOL.apps as { EntryEditor?: new (document: unknown, options: object) => { render(options: object): unknown } }).EntryEditor;
-  if (Editor) return new Editor(doc, { view: "sentence" }).render({ force: true });
-  return MidiQOL.interactions.config.open(doc as unknown as Parameters<typeof MidiQOL.interactions.config.open>[0]);
+  return MidiQOL.interactions.config.open(doc as unknown as Parameters<typeof MidiQOL.interactions.config.open>[0], "midi-qol.rules");
 }
 
 /** An object's rules as an entry home: a scene placeable (not a token), its record's entries */
@@ -431,8 +411,8 @@ export function registerObjectBehaviour() {
     MidiQOL.entries.registerEvent(id, { collect: collectFor(id), wording: { sentence: `${MODULE_ID}.Object.Event.${key}`, group: "happens", only: "object" } });
   const models = actionModels();
   const handlers: Record<string, ActionHandler> = { sound: soundAction, trap: trapAction, examine: examineAction };
-  for (const [key, { label, model, initial }] of Object.entries(models))
-    MidiQOL.entries.registerAction(key, handlers[key] ?? sceneAction(key), { label, model, initial });
+  for (const [key, { label, model, initial, variants }] of Object.entries(models))
+    MidiQOL.entries.registerAction(key, handlers[key] ?? sceneAction(key), { label, model, initial, variants, templates: `${MODULE_ID}.Template.${key}` });
   registerGMHandler("objectAction", gmObjectAction);
   registerUseInteraction();
   for (const name of PLACEABLES) Hooks.on(`preUpdate${name}` as never, ((_doc: unknown, changes: Record<string, unknown>) => parseRules(changes)) as never);

@@ -182,7 +182,7 @@ export function registerObjectRuleTests(quench: any) {
           await testMessage("7.7", "entry editor");
           this.timeout(30000);
           const { tile } = await leverRoom(LEVER);
-          await api().behaviour.edit(tile);
+          void new (globalThis as any).MidiQOL.apps.EntryEditor(tile, { view: "sentence" }).render({ force: true });
           let app: any;
           assert.ok(await waitFor(() => (app = [...foundry.applications.instances.values()].find((a: any) => a.ed && a.document === tile && a.rendered)), 5000), "the editor opened");
           cleanup.push(() => app.close());
@@ -245,7 +245,8 @@ export function registerObjectRuleTests(quench: any) {
           cleanup.push(() => settingsFor(wall).close());
           assert.ok(await waitFor(() => !!settingsFor(wall).element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the Rules part");
           const part = settingsFor(wall).element.querySelector("[data-midi-world-rules]");
-          const words = [...part.querySelectorAll("li")].map((li: any) => li.textContent);
+          assert.isNull(part.querySelector("textarea, [data-midi-world-edit-rules]"), "no JSON box or Edit rules button: the rules are midi's Rules part");
+          const words = [(globalThis as any).MidiQOL.entries.inWords(wall)].flat();
           assert.lengthOf(words, 1, "one rule");
           assert.include(words[0], game.i18n!.localize("midi-qol.Creature.object.sentence"), words[0]);
           assert.notInclude(words[0], game.i18n!.localize("midi-qol.Creature.this.sentence"), "not the owner");
@@ -278,6 +279,39 @@ export function registerObjectRuleTests(quench: any) {
           assert.isTrue(offered("object.door").has("w7.knocked"), "a module's trigger added");
           off();
           assert.isFalse(offered("object.door").has("w7.knocked"), "and taken off");
+        });
+
+        it("7.16 an object's rules in its settings window: midi's Rules part (the entries form), each object action a sentence; a field edited there is saved to the record; only the object's triggers offered", async function (this: any) {
+          await testMessage("7.16", "rules form on an object");
+          this.timeout(30000);
+          const { tile, door, light } = await leverRoom([{ id: "lever", on: "object.used", label: "Pull the lever", takes: "none", do: [
+            { type: "objectState", step: "next" }, { type: "door", door: "@door", state: "follow" }, { type: "show", documents: ["@light"], hidden: "follow" },
+            { type: "reveal", text: "A click", to: "all" }, { type: "sound", src: "sounds/lock.wav", volume: 0.5, everyone: true }, { type: "objectState", set: "on" }] }]);
+          const app = await api().behaviour.edit(tile);
+          cleanup.push(() => settingsFor(tile).close());
+          const form = () => settingsFor(tile).element?.querySelector(".midi-qol-entries") as HTMLElement | null;
+          assert.ok(await waitFor(() => !!form()?.querySelector("[data-entries-action='open']"), 5000), "the form, in the Rules part");
+          assert.equal(app, settingsFor(tile), "behaviour.edit opens the object's settings");
+          const lines = [...form()!.querySelectorAll(".midi-qol-entries-actions [data-entries-action='open']")].map((a: any) => a.textContent);
+          assert.deepEqual(lines, ["step this object to its next state", `set the door ${door.uuid} to this object's state`, `show while this object is on: ${light.uuid}`,
+            "reveal \"A click\" to everyone", "play sounds/lock.wav at volume 0.5 for everyone", "set this object to the state on"], "each action in words");
+          // The reveal's text edited in its sentence
+          (form()!.querySelector("[data-entries-action='open'][data-path='0.do.3']") as HTMLElement).click();
+          let text: HTMLInputElement | null = null;
+          assert.ok(await waitFor(() => !!(text = form()?.querySelector("[data-entries-at='0.do.3'][data-entries-field='text']") as HTMLInputElement | null), 5000), "opened: its text field");
+          text!.value = "A loud click";
+          text!.dispatchEvent(new Event("change", { bubbles: true }));
+          assert.ok(await waitFor(() => tile.flags[MOD].interactable.entries[0].do[3].text === "A loud click", 5000), "saved to the record at once");
+          assert.equal(tile.flags[MOD].interactable.entries[0].do.length, 6, "the other actions kept");
+          // The events offered: the tile's triggers, not a creature's
+          (form()!.querySelector("[data-entries-action='layout']") as HTMLElement).click();
+          let on: HTMLElement | null = null;
+          assert.ok(await waitFor(() => !!(on = form()?.querySelector("[data-entries-at='0'][data-entries-field='on']") as HTMLElement | null), 5000), "as a form: the rule's events");
+          const offered = [...on!.querySelectorAll("option")].map((o: any) => o.value);
+          assert.include(offered, "object.used");
+          assert.include(offered, "hit", "a tile can be attacked");
+          assert.notInclude(offered, "turnStart", "not a creature's events");
+          assert.notInclude(offered, "object.opened", "not a door's");
         });
 
         it("7.9 Trap when entered on a region: its \"Run its rules\" behaviour added once and a rule setting off the traps actor's Poisoned Darts", async function (this: any) {

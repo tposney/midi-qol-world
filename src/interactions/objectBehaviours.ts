@@ -107,6 +107,7 @@ export function behaviourPicker(doc: Doc): HTMLElement[] {
   add.type = "button";
   add.innerHTML = `<i class="fa-solid fa-plus"></i> ${say("add")}`;
   add.addEventListener("click", async () => {
+    // The settings window draws again with it; its rules are filled in in the Rules part
     if (await addBehaviour(doc, select.value)) await openRulesEditor(doc as never);
   });
   const group = foundry.applications.fields.createFormGroup({ label: say("label"), input: select });
