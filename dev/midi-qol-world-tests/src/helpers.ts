@@ -87,3 +87,15 @@ export async function playerDo(action: string, args: Record<string, unknown> = {
 /** A document's Midi QOL settings window (midi's ObjectSettings): the open one, else opened */
 export const settingsFor = (doc: any): any =>
   globals().foundry.applications.instances.get(`midi-qol-object-settings-${doc.uuid.replace(/\./g, "-")}`) ?? globals().MidiQOL.interactions.config.open(doc);
+
+/**
+ * A connected player owns the actor: its saves and prompts go to that player's client, where the test's fixed dice don't
+ * reach. A test that depends on them skips: `if (skipForOwner(this, "3.11", me.actor)) return;`
+ */
+export function skipForOwner(test: { skip(): void }, id: string, actor: any): boolean {
+  const owner = game.users?.find((user: any) => user.active && !user.isGM && actor?.testUserPermission(user, "OWNER"));
+  if (!owner) return false;
+  console.warn(`midi-qol-world-tests | ${id} skipped: ${owner.name}, who owns ${actor.name}, is connected (run with the GM alone)`);
+  test.skip();
+  return true;
+}

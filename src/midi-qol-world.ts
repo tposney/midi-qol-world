@@ -11,7 +11,7 @@ import { registerWorldTargetKeybinding, setupWorldTargets, worldTargetApi } from
 import { objectsApi, setupObjects } from "./interactions/objects.js";
 import { drawObjectControls, objectControls, setupObjectControls, useObject } from "./interactions/controls.js";
 import { registerHidden } from "./interactions/hidden.js";
-import { behaviourApi, registerObjectBehaviour, registerObjectBehaviourType } from "./interactions/behaviour.js";
+import { behaviourApi, registerObjectBehaviour, registerObjectBehaviourType, registerObjectHome } from "./interactions/behaviour.js";
 import { addBehaviour, OBJECT_BEHAVIOURS, registerBehaviours } from "./interactions/objectBehaviours.js";
 import { registerShieldDrop } from "./interactions/shield.js";
 import { registerPickpocket } from "./interactions/pickpocket.js";
@@ -33,6 +33,7 @@ const define = (services: typeof MidiQOL.services | undefined) => { if (!defined
 Hooks.once("init", () => {
   registerSettings();
   registerObjectBehaviourType();
+  registerObjectHome();
   setupSocket();
   registerWorldTargetKeybinding();
 });

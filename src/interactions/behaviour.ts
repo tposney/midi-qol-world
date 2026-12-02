@@ -399,8 +399,19 @@ function objectType(doc: unknown): string | undefined {
   return OBJECT_TYPES[(doc as { documentName?: string }).documentName ?? ""];
 }
 
-export function registerObjectBehaviour() {
+let homeRegistered = false;
+/**
+ * Where an object's rules are, told to midi at init: before the world's scenes are prepared, so each object registers
+ * the events it answers as it is prepared (MidiQOL.entries.responders). Again at setup if midi wasn't there yet.
+ */
+export function registerObjectHome() {
+  if (homeRegistered || !globalThis.MidiQOL?.entries?.registerHome) return;
+  homeRegistered = true;
   MidiQOL.entries.registerHome(`${MODULE_ID}.objects`, { claims: isObjectDocument, path: partPath("entries"), typeOf: objectType });
+}
+
+export function registerObjectBehaviour() {
+  registerObjectHome();
   // The triggers each kind of object offers in the rule editor (a module adds its own with registerTriggers)
   MidiQOL.entries.registerTriggers("object", [USED_EVENT, STATE_EVENT]);
   MidiQOL.entries.registerTriggers("object.door", [...Object.values(LOCK_EVENTS), ...ATTACK_EVENTS]);

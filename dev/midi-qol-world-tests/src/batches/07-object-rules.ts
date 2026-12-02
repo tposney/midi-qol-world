@@ -471,6 +471,29 @@ export function registerObjectRuleTests(quench: any) {
           await click(far.door, me);
           assert.ok(await waitFor(() => far.door.ds === states.CLOSED, 5000), "setting off: core closed it");
         });
+
+        it("7.14 an object with a rule is on midi's registry of who answers an event: added when made or changed, dropped when it no longer answers, found by scene", async function (this: any) {
+          await testMessage("7.14", "objects on the events' registry");
+          this.timeout(20000);
+          const entries = () => MQ().entries;
+          const g = canvas!.grid!.size;
+          const door = await make("Wall", { c: [me._source.x - 4 * g, me._source.y, me._source.x - 4 * g, me._source.y + g], door: CONST.WALL_DOOR_TYPES.DOOR, ds: CONST.WALL_DOOR_STATES.CLOSED,
+            flags: { [MOD]: { interactable: { entries: [{ id: "reg", on: "object.opened", do: [{ type: "chat", text: "W7.14" }] }] } } } });
+          const plain = await make("Wall", { c: [me._source.x - 5 * g, me._source.y, me._source.x - 5 * g, me._source.y + g], door: CONST.WALL_DOOR_TYPES.DOOR, ds: CONST.WALL_DOOR_STATES.CLOSED });
+          assert.include(entries().responders("object.opened")["object.opened"] ?? [], door.uuid, "registered when made");
+          assert.notInclude(entries().responders("object.opened")["object.opened"] ?? [], plain.uuid, "a door with no rule is not");
+          assert.sameMembers(entries().objectsAnswering("object.opened", scene()).map((d: any) => d.uuid).filter((u: string) => [door.uuid, plain.uuid].includes(u)), [door.uuid]);
+          assert.lengthOf(entries().objectsAnswering("object.opened", { uuid: "Scene.noSuchScene00000" }), 0, "another scene's: none");
+          // The rule moves to another event
+          await door.update({ [RULES]: [{ id: "reg", on: "object.closed", do: [{ type: "chat", text: "W7.14" }] }] });
+          assert.include(entries().responders("object.closed")["object.closed"] ?? [], door.uuid, "on its new event when changed");
+          assert.notInclude(entries().objectsAnswering("object.opened", scene()).map((d: any) => d.uuid), door.uuid, "no longer answers the old one");
+          assert.notInclude(entries().responders("object.opened")["object.opened"] ?? [], door.uuid, "and is dropped from it");
+          const uuid = door.uuid;
+          await door.delete();
+          assert.notInclude(entries().objectsAnswering("object.closed", scene()).map((d: any) => d.uuid), uuid, "gone with the door");
+          assert.notInclude(entries().responders("object.closed")["object.closed"] ?? [], uuid);
+        });
       });
     },
     { displayName: "Midi QOL World 7. Object Rules Tests" }

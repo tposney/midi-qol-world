@@ -7,7 +7,7 @@
  * action (midi's objectInteractions setting tracks it). A test door is made on actor1's west edge. Rolls fast-forwarded through the GM's fast-forward setting; dice:
  * randomUniform 0.001 rolls a 20, 0.999 a 1.
  */
-import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting, settingsFor } from '../helpers.js';
+import { MOD, api, testMessage, actor1Name, getToken, waitFor, withSetting, settingsFor, skipForOwner } from '../helpers.js';
 
 export function registerDoorTests(quench: any) {
   quench.registerBatch(
@@ -168,6 +168,7 @@ export function registerDoorTests(quench: any) {
 
         it("3.11 a door trapped with the traps actor's Electric Shock: the band for the opener's level, its full damage on a failed save", async function (this: any) {
           await testMessage("3.11", "trap actor item");
+          if (skipForOwner(this, "3.11", me.actor)) return;
           this.timeout(30000);
           const actor = api().traps.actor();
           const shock = actor.items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapShock0000");
@@ -231,6 +232,7 @@ export function registerDoorTests(quench: any) {
 
         it("3.19 a trap's item on a traps actor that is gone (rebuilt): the current traps actor's item with that id; an item that is gone: the GM told, the trap still armed", async function (this: any) {
           await testMessage("3.19", "trap item gone");
+          if (skipForOwner(this, "3.19", me.actor)) return;
           this.timeout(30000);
           const hp = me.actor.system.attributes.hp.value;
           cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
@@ -250,6 +252,7 @@ export function registerDoorTests(quench: any) {
 
         it("3.20 a trap that goes off when tampered with: a failed force sets it off; one that goes off when opened: a failed force doesn't; the config's Goes off when choice", async function (this: any) {
           await testMessage("3.20", "trap trigger");
+          if (skipForOwner(this, "3.20", me.actor)) return;
           this.timeout(30000);
           const [item] = await Item.createDocuments([{ name: "W3 tamper trap", type: "feat", system: { activities: { w3tampertrap0000: { _id: "w3tampertrap0000", type: "damage",
             activation: { type: "special" }, damage: { parts: [{ custom: { enabled: true, formula: "2" }, types: ["fire"] }] } } } } }] as any);
@@ -275,6 +278,7 @@ export function registerDoorTests(quench: any) {
 
         it("3.16 a trap set for a band uses it whoever opens the door; the config's Level band dropdown: automatic or a band, saved", async function (this: any) {
           await testMessage("3.16", "trap band");
+          if (skipForOwner(this, "3.16", me.actor)) return;
           this.timeout(30000);
           const actor = api().traps.actor();
           const shock = actor.items.find((i: any) => i.flags["midi-qol-world"]?.trapKey === "own:mqwTrapShock0000");
