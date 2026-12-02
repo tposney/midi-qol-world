@@ -401,6 +401,26 @@ export function registerGroundTests(quench: any) {
                 assert.ok(await until(() => placed.flags['midi-qol-world']?.interactable?.object?.hp?.value === 20), `25 - 5 on the item (${placed.flags['midi-qol-world']?.interactable?.object?.hp?.value})`);
                 assert.notOk(tile.flags['midi-qol-world']?.interactable?.object, 'still nothing on the tile');
             });
+            it('2.13 a container\'s rules are the GM\'s: a player who owns the carried container can\'t edit them (nor its activities\' or effects\'), though the world lets players edit rules; another item\'s they can', async function (this: any) {
+                await testMessage('2.13', 'container rules GM only');
+                this.timeout(20000);
+                const box = await carriedChest({ lockDC: 5, state: 'locked' });
+                const [sword] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX} Rules Sword`, type: 'weapon' }]);
+                cleanup.push(() => me.actor.items.get(sword.id)?.delete());
+                const [effect] = await box.createEmbeddedDocuments('ActiveEffect', [{ name: `${PREFIX} Box Effect` }]);
+                const players = game.settings.get('midi-qol', 'EntryEditorPlayers');
+                await game.settings.set('midi-qol', 'EntryEditorPlayers', true);
+                cleanup.push(() => game.settings.set('midi-qol', 'EntryEditorPlayers', players));
+                const can = MidiQOL.internals.canEditEntries;
+                assert.isTrue(can(box), 'the GM edits them');
+                // As a player owning the creature (nothing awaited while the user reads as one)
+                Object.defineProperty(game.user, 'isGM', { get: () => false, configurable: true });
+                let seen: boolean[];
+                try { seen = [can(box), can(effect), can({ isOwner: true, item: box }), can(sword)]; }
+                finally { delete game.user.isGM; }
+                assert.isTrue(game.user.isGM, 'the GM again');
+                assert.deepEqual(seen, [false, false, false, true], 'the container, its effect and its activity: no; a sword: yes');
+            });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });
 }

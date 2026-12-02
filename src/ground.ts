@@ -171,6 +171,12 @@ export function registerGround() {
   const applies = (doc: unknown) => !!game.user?.isGM && doc instanceof Item && (doc.type as string) === "container";
   registerPart(`${CONTAINER_LOCK}.lock`, { order: ORDER.lock, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.lock });
   registerPart(`${CONTAINER_LOCK}.trap`, { order: ORDER.trap, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.trap });
+  // A container's rules (and its activities' and effects') are the GM's, as its lock and trap are: a player carrying
+  // it must not read or change what happens when it is opened, whatever the world lets players edit
+  const ofContainer = (doc: object): boolean => (doc instanceof Item && (doc.type as string) === "container")
+    || (doc instanceof ActiveEffect && !!doc.parent && ofContainer(doc.parent))
+    || ("item" in doc && !!doc.item && typeof doc.item === "object" && ofContainer(doc.item));
+  MidiQOL.entries.restrictEditing(`${MODULE_ID}.containers`, doc => ofContainer(doc) ? false : undefined);
   // A ground tile's Breakable record is its item's (it travels with it, as its lock does)
   registerProfileHolder(`${MODULE_ID}.ground`, doc => isGround(doc) ? groundItem(doc) as foundry.abstract.Document.Any | undefined : undefined);
   // The same on the container's ground tile: its lock is the item's, saved there
