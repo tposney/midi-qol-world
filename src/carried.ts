@@ -46,7 +46,7 @@ function carrier(item: Container): TokenDocument.Implementation | undefined {
 /** The locked notice on a carried container's sheet, with the creature's interactions on it */
 function onRenderSheet(app: { document?: unknown }, html: HTMLElement) {
   const item = app.document;
-  if (!carried(item) || app !== item.sheet || html.querySelector("[data-midi-world-locked]") || !isLocked(item)) return;
+  if (!carried(item) || !MidiQOL.interactions.config.isOwnSheet(app, item) || html.querySelector("[data-midi-world-locked]") || !isLocked(item)) return;
   const line = document.createElement("p");
   line.className = "notification warning";
   line.dataset.midiWorldLocked = "true";
