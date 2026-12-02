@@ -14,6 +14,8 @@ export function registerObjectRuleTests(quench: any) {
     "quench.midi-qol-world.objectRules",
     (context: any) => {
       const { describe, it, before, afterEach } = context;
+      // Tests of the item view on an object (the Midi QOL Editor module's window): skipped without it
+      const itEditor = game.modules?.get("midi-qol-editor")?.active ? it : it.skip;
       const assert: any = context.assert;
       const MQ = () => (globalThis as any).MidiQOL;
       const cleanup: (() => Promise<unknown> | unknown)[] = [];
@@ -176,7 +178,7 @@ export function registerObjectRuleTests(quench: any) {
           assert.ok(await waitFor(() => me.actor.system.attributes.hp.value < hp, 10000), `the trap went off (hp ${me.actor.system.attributes.hp.value}, was ${hp})`);
         });
 
-        it("7.7 midi's entry editor on an object: its rules as an object home, read from and saved to the record", async function (this: any) {
+        itEditor("7.7 midi's entry editor on an object: its rules as an object home, read from and saved to the record", async function (this: any) {
           await testMessage("7.7", "entry editor");
           this.timeout(30000);
           const { tile } = await leverRoom(LEVER);
@@ -233,7 +235,7 @@ export function registerObjectRuleTests(quench: any) {
           assert.sameMembers(options, ["toggle", "doorFollows", "showFollows", "examine", "read"], "a tile's (not the region trap)");
         });
 
-        it("7.15 a door's Rules part: its rules in words (about the object, not an owner); no states or on/off behaviours, examine and read offered; the triggers registered per type", async function (this: any) {
+        itEditor("7.15 a door's Rules part: its rules in words (about the object, not an owner); no states or on/off behaviours, examine and read offered; the triggers registered per type", async function (this: any) {
           await testMessage("7.15", "door rules part");
           this.timeout(20000);
           const x = me._source.x - 3 * canvas!.grid!.size;

@@ -134,7 +134,7 @@ export function registerObjectAttackTests(quench: any) {
           assert.ok(standIn, "a stand-in");
           assert.isTrue(standIn.hidden, "hidden");
           assert.equal(standIn.flags["midi-qol"].standInFor, wall.uuid);
-          assert.include(workflow.targets.documents, standIn, "the use's target");
+          assert.isTrue(workflow.targets.documents.includes(standIn), "the use's target");
           assert.ok(await waitFor(() => hp(wall) === 13, 5000), `18 - 5 = 13 (${hp(wall)})`);
         });
 
@@ -232,7 +232,7 @@ export function registerObjectAttackTests(quench: any) {
           const workflow = await attack(item);
           const [standIn] = standIns();
           assert.ok(standIn, "a stand-in while the door is the world target");
-          assert.include(workflow.targets.documents, standIn, "the attack's target");
+          assert.isTrue(workflow.targets.documents.includes(standIn), "the attack's target");
           assert.isFalse(MQ().isTargetable(standIn.object), "not valid for a scan");
           assert.isTrue(MQ().isTargetable(standIn.object, { standIns: true }), "valid in an explicit target list");
           const activity = item.system.activities.contents[0];
@@ -241,7 +241,7 @@ export function registerObjectAttackTests(quench: any) {
           assert.isFalse(MQ().isTargetable(standIn.object, { activity }), "not for a use that can't (the rule off, a creature target)");
           await rule(true);
           const nearby = MQ().findNearby(null, me.object, 30, { includeIncapacitated: true });
-          assert.notInclude(nearby.map((t: any) => t.document ?? t), standIn, "findNearby leaves it out");
+          assert.isFalse(nearby.map((t: any) => t.document ?? t).includes(standIn), "findNearby leaves it out");
         });
 
         it("5.6 the wall's config has the object fields, saved with the form", async function (this: any) {

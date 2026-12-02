@@ -365,7 +365,7 @@ function rulesPart(doc: SceneDoc) {
   // Its rules' limits are counted on it (midi's flags.midi-qol.entryLimits): what was used, and the GM's reset
   const used = objectLimitCounts(doc, entries);
   if (used.length) fieldset.append(MidiQOL.interactions.config.status(say("limitsUsed", { used: used.join(", ") }),
-    { label: say("limitsReset"), onClick: () => doc.update({ "flags.midi-qol.-=entryLimits": null } as never) }));
+    { label: say("limitsReset"), onClick: () => doc.update({ "flags.midi-qol.entryLimits": new foundry.data.operators.ForcedDeletion() }) }));
   return { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length };
 }
 
@@ -399,10 +399,11 @@ export function registerObjectBehaviourType() {
   (CONFIG.RegionBehavior.dataModels as unknown as Record<string, unknown>)[RULES_BEHAVIOR] = RulesBehavior;
 }
 
-/** midi's entry editor on the object's rules */
+/** The object's rules edited: the item view (Midi QOL Editor) where it is active, else the Rules part of the object's Midi QOL settings */
 export function openRulesEditor(doc: SceneDoc) {
-  const Editor = MidiQOL.apps.EntryEditor as unknown as new (document: unknown, options: object) => { render(options: object): unknown };
-  return new Editor(doc, { view: "sentence" }).render({ force: true });
+  const Editor = (MidiQOL.apps as { EntryEditor?: new (document: unknown, options: object) => { render(options: object): unknown } }).EntryEditor;
+  if (Editor) return new Editor(doc, { view: "sentence" }).render({ force: true });
+  return MidiQOL.interactions.config.open(doc as unknown as Parameters<typeof MidiQOL.interactions.config.open>[0]);
 }
 
 /** An object's rules as an entry home: a scene placeable (not a token), its record's entries */

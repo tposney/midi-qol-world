@@ -194,7 +194,7 @@ export function registerDoorTests(quench: any) {
           if (!shock.flags.autoanimations?.isEnabled) {
             const flags = api().traps.animationFlags("own:mqwTrapShock0000", shock.name);
             await shock.update({ "flags.autoanimations": flags });
-            cleanup.push(() => shock.update({ "flags.-=autoanimations": null }));
+            cleanup.push(() => shock.update({ "flags.autoanimations": new (foundry.data as any).operators.ForcedDeletion() }));
           }
           const hp = me.actor.system.attributes.hp.value;
           cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
