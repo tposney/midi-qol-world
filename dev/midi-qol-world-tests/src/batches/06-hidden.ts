@@ -20,6 +20,7 @@ export function registerHiddenTests(quench: any) {
       const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
       let me: any, near: any, far: any;
       let savedFastForward: string[] = [];
+      let savedConfirm: boolean;
       const dice = (value: number) => {
         const random = CONFIG.Dice.randomUniform;
         CONFIG.Dice.randomUniform = () => value;
@@ -54,12 +55,16 @@ export function registerHiddenTests(quench: any) {
           const cs = MQ().configSettings();
           savedFastForward = [...(cs.gmAutoFastForward ?? [])];
           cs.gmAutoFastForward = [...new Set([...savedFastForward, "check", "skill", "tool"])];
+          // What a Search finds is revealed at once (the GM's confirmation is midi's batch 74)
+          savedConfirm = cs.searchConfirm;
+          cs.searchConfirm = false;
           me = getToken(actor1Name)!.document;
           near = getToken(target2Name)!.document;
           far = getToken(target1Name)!.document;
         });
         after(async function (this: any) {
           MQ().configSettings().gmAutoFastForward = savedFastForward;
+          MQ().configSettings().searchConfirm = savedConfirm;
         });
         afterEach(async function (this: any) {
           for (const undo of cleanup.splice(0).reverse()) { try { await undo(); } catch { /* gone */ } }
@@ -103,6 +108,23 @@ export function registerHiddenTests(quench: any) {
           const [secret] = await create("Wall", [{ c: [p.x + 75, p.y - 50, p.x + 75, p.y + 50], door: 2, flags: { "midi-qol-world": { interactable: { search: { dc: 10 } } } } }]);
           await search();
           assert.equal(secret.door, 1, "the secret door within 10 ft found: now a door");
+        });
+
+        it("6.10 midi's Search item (Midi QOL Content) finds a secret door, and the Token HUD's Search uses it", async function (this: any) {
+          await testMessage("6.10", "search item: secret door");
+          if (!game.modules.get("midi-qol-content")?.active) return this.skip();
+          this.timeout(40000);
+          const source = await fromUuid("Compendium.midi-qol-content.midiqol-sample-items.Item.epactSearch00000") as any;
+          const [item] = await me.actor.createEmbeddedDocuments("Item", [source.toObject()]);
+          cleanup.push(() => me.actor.deleteEmbeddedDocuments("Item", [item.id]));
+          const p = centre(me);
+          const [secret] = await create("Wall", [{ c: [p.x + 75, p.y - 50, p.x + 75, p.y + 50], door: 2, flags: { "midi-qol-world": { interactable: { search: { dc: 10 } } } } }]);
+          dice(0.001);
+          await MQ().economy.reset(me.actor, "action");
+          const result = await MQ().interactions.run("midi-qol.search", me, undefined, { skill: "prc" });
+          assert.isTrue(result.done, `the search ran (${result.reason ?? ""})`);
+          assert.equal(result.result?.activity?.id, "epActSearchprc00", "with the item's Perception check");
+          assert.isTrue(await waitFor(() => secret.door === 1, 5000), "the secret door found: now a door");
         });
 
         it("6.3 Search's skill: a find a skill can't make is missed; one listing that skill is found; a module's contributor is asked", async function (this: any) {

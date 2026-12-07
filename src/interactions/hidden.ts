@@ -10,8 +10,6 @@ import { accessOf, partOf, partPath } from "./record.js";
  * service from the record's access part, and adds the Hidden and Access parts to a placeable's config.
  */
 
-/** The 2024 Search's skills (a candidate says which of them can find it) */
-const SEARCH_SKILLS = ["prc", "inv"] as const;
 
 const say = (key: string, data?: Record<string, string>) => (data ? game.i18n?.format(`${MODULE_ID}.${key}`, data) : game.i18n?.localize(`${MODULE_ID}.${key}`)) ?? key;
 const skillLabel = (skill: string) => {
@@ -83,7 +81,8 @@ function searchPart(doc: Placeable) {
   const fieldset = document.createElement("fieldset");
   fieldset.dataset.midiSearch = "true";
   const skills = foundry.applications.fields.createMultiSelectInput({ name: partPath("search", "skills"), value: flag.skills ?? [],
-    options: SEARCH_SKILLS.map(skill => ({ value: skill, label: skillLabel(skill) })) });
+    // The skills the GM allows for searching (midi's setting), and any this one already names
+    options: [...new Set([...MidiQOL.interactions.searchSkills(), ...(flag.skills ?? [])])].map(skill => ({ value: skill, label: skillLabel(skill) })) });
   fieldset.append(compactRow(say("Search.Field.dc"), numberInput(partPath("search", "dc"), flag.dc)),
     foundry.applications.fields.createFormGroup({ label: say("Search.Field.skills"), hint: say("Search.Field.skillsHint"), input: skills }));
   const found = flag.found ?? [];
