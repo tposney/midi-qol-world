@@ -14,6 +14,18 @@ export function registerSettings() {
       [PROVIDERS.own]: `${MODULE_ID}.Settings.lootProvider.own`
     }
   });
+  // Defaults for what a lock or a door doesn't set itself (0: no default)
+  for (const [key, initial] of [["defaultForceDC", 15], ["defaultLockDC", 15], ["doorHP", 15], ["doorThreshold", 5], ["containerHP", 15], ["containerThreshold", 5]] as const) {
+    game.settings.register(MODULE_ID, key, {
+      name: `${MODULE_ID}.Settings.${key}.name`, hint: `${MODULE_ID}.Settings.${key}.hint`,
+      scope: "world", config: true, type: Number, default: initial
+    });
+  }
+  game.settings.register(MODULE_ID, "doorAtZero", {
+    name: `${MODULE_ID}.Settings.doorAtZero.name`, hint: `${MODULE_ID}.Settings.doorAtZero.hint`,
+    scope: "world", config: true, type: String, default: "destroy",
+    choices: { destroy: `${MODULE_ID}.Settings.doorAtZero.destroy`, unlock: `${MODULE_ID}.Settings.doorAtZero.unlock` }
+  });
   for (const [key, initial] of [["doors", true], ["doorControls", true], ["attackObjects", true], ["oneAttempt", false], ["jamLocks", false], ["shieldDropFree", false], ["sendItems", true]] as const) {
     game.settings.register(MODULE_ID, key, {
       name: `${MODULE_ID}.Settings.${key}.name`, hint: `${MODULE_ID}.Settings.${key}.hint`,

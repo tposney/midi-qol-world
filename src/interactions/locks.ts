@@ -36,10 +36,15 @@ export interface Trap {
   notes?: string;
 }
 export type LockState = "open" | "closed" | "locked";
+/** Which side of a holder with sides a creature is on (a door: of its wall's line) */
+export type Side = 1 | -1;
 export type TrapTrigger = "open" | "tamper";
 export const TRAP_TRIGGERS: readonly TrapTrigger[] = ["open", "tamper"];
-/** spiked: wedged shut (iron spikes); it won't open until forced, which pulls the spikes */
-export interface LockData { lockDC?: number, forceDC?: number, key?: string, broken?: boolean, spiked?: boolean, jammed?: boolean, state?: LockState, trap?: Trap,
+/**
+ * spiked: wedged shut (iron spikes); it won't open until forced (its Force DC + 5), which pulls the spikes. spikedFrom: the side it was spiked from (a holder with sides: a door's wall), where a creature can
+ * pull the spikes out without a roll; none (the GM's checkbox), it has to be forced from either side
+ */
+export interface LockData { lockDC?: number, forceDC?: number, key?: string, broken?: boolean, spiked?: boolean, spikedFrom?: Side | null, jammed?: boolean, state?: LockState, trap?: Trap,
   /** Who has tried what (actor uuids by action): with the One attempt rule each gets one try at each */
   tried?: Partial<Record<TriedAction, string[]>> }
 
@@ -53,9 +58,9 @@ const jamLocks = () => setting("jamLocks") === true;
 /** The changes that forget the attempts (all, or some actions') */
 export const clearTried = (actions: readonly TriedAction[] = TRIED_ACTIONS) => Object.fromEntries(actions.map(action => [LOCK(`tried.${action}`), []]));
 
-export const LOCK_ACTIONS = ["open", "close", "unlock", "lock", "pick", "force", "findTrap", "disarm"] as const;
+export const LOCK_ACTIONS = ["open", "close", "unlock", "lock", "pick", "force", "findTrap", "disarm", "spike", "unspike"] as const;
 export type LockAction = typeof LOCK_ACTIONS[number];
-type LockText = LockAction | "trapFound" | "trapLabel";
+type LockText = LockAction | "trapFound" | "trapLabel" | "spikedFromHere";
 
 export interface LockableDefinition {
   /** The interaction target kind it is (registerTargetKind) */
@@ -75,6 +80,10 @@ export interface LockableDefinition {
   stateFields?: string[];
   /** It sets its own trap off when it opens, however it is opened (doors: the door control too) */
   triggersOnOpen?: boolean;
+  /** It can be spiked shut with iron spikes (doors) */
+  spikes?: boolean;
+  /** The side of it a creature is on (a door: of its wall), for spikes pulled from the side they were driven in from */
+  side?(target: InteractionTarget, subject: TokenDocument.Implementation): Side | undefined;
   /** Whether it is in use (doors: the Doors and object interactions setting) */
   enabled?(): boolean;
   /** Lang keys replacing the generic labels and messages ("Open the door") */
@@ -152,12 +161,45 @@ async function skill(context: InteractionContext, skillId: string, target?: numb
   const actor = context.subject.actor as unknown as { rollSkill(config: object, dialog?: object): Promise<CheckRoll[] | null> };
   return (await actor.rollSkill({ skill: skillId, ...(target ? { target } : {}) }))?.[0];
 }
+/** The changes that pull a holder's spikes */
+const UNSPIKED = { [partPath("lock", "spiked")]: false, [partPath("lock", "spikedFrom")]: null };
+/** A default DC from the module's settings (0 or less: none) */
+const defaultDC = (key: "defaultForceDC" | "defaultLockDC") => { const dc = Number(setting(key)); return dc > 0 ? dc : undefined; };
+/** The DC to force it open: its own Force DC, else the default; + 5 when spiked */
+function forceDC(data: LockData): number | undefined {
+  const dc = num(data.forceDC) ?? defaultDC("defaultForceDC");
+  return dc === undefined ? undefined : dc + (data.spiked ? 5 : 0);
+}
+/** The DC to pick it: its own, else the default */
+const lockDC = (data: LockData) => num(data.lockDC) ?? defaultDC("defaultLockDC");
+const quantityOf = (item: Item.Implementation) => Number((item.system as { quantity?: number }).quantity) || 0;
+/** The creature's iron spikes, one at least (dnd5e's Spikes, Iron: identifier spikes-iron, else by name) */
+function spikesOf(actor: Actor.Implementation | null | undefined): Item.Implementation | undefined {
+  const named = (i: Item.Implementation) => (i.system as { identifier?: string }).identifier === "spikes-iron" || /^(spikes, iron|iron spikes?)$/i.test(i.name ?? "");
+  return (actor?.items.find(i => named(i as Item.Implementation) && quantityOf(i as Item.Implementation) > 0) ?? undefined) as Item.Implementation | undefined;
+}
+
 function thievesTools(actor: Actor.Implementation | null | undefined): Item.Implementation | undefined {
   return actor?.items.find(i => (i.type as string) === "tool" && (i.system as { type?: { baseItem?: string } }).type?.baseItem === "thief");
 }
+/** Proficient with thieves' tools (the creature's tool proficiency, carried or not) */
+function toolsProficient(actor: Actor.Implementation | null | undefined): boolean {
+  const tools = (actor?.system as { tools?: Record<string, { value?: number }> } | undefined)?.tools;
+  return (Number(tools?.thief?.value) || 0) > 0;
+}
+/** Can try a thieves' tools check: carrying them, or proficient with them (at disadvantage) */
+const canUseTools = (actor: Actor.Implementation | null | undefined) => !!thievesTools(actor) || toolsProficient(actor);
+/**
+ * A thieves' tools check: with the creature's tools; without them, one proficient with them rolls with disadvantage
+ * (no tools and no proficiency: no roll)
+ */
 async function tools(context: InteractionContext, target?: number): Promise<CheckRoll> {
   const item = thievesTools(context.subject.actor);
-  if (!item) return undefined;
+  if (!item) {
+    if (!toolsProficient(context.subject.actor)) return undefined;
+    const actor = context.subject.actor as unknown as { rollToolCheck(config: object, dialog?: object): Promise<CheckRoll[] | null> };
+    return (await actor.rollToolCheck({ tool: "thief", ability: "dex", disadvantage: true, ...(target ? { target } : {}) }))?.[0];
+  }
   const system = item.system as { ability?: string, bonus?: string, prof?: unknown };
   const actor = context.subject.actor as unknown as { rollToolCheck(config: object, dialog?: object): Promise<CheckRoll[] | null> };
   return (await actor.rollToolCheck({ ability: system.ability, bonus: system.bonus, prof: system.prof, item, tool: "thief", ...(target ? { target } : {}) }))?.[0];
@@ -278,11 +320,13 @@ async function markFound(prefix: string, def: LockableDefinition, target: Intera
 
 const ICONS: Record<LockAction, string> = {
   open: "fa-solid fa-door-open", close: "fa-solid fa-door-closed", unlock: "fa-solid fa-key", lock: "fa-solid fa-lock",
-  pick: "fa-solid fa-unlock-keyhole", force: "fa-solid fa-hammer", findTrap: "fa-solid fa-magnifying-glass", disarm: "fa-solid fa-screwdriver-wrench"
+  pick: "fa-solid fa-unlock-keyhole", force: "fa-solid fa-hammer", findTrap: "fa-solid fa-magnifying-glass", disarm: "fa-solid fa-screwdriver-wrench",
+  spike: "fa-solid fa-thumbtack", unspike: "fa-solid fa-thumbtack-slash"
 };
 
 /** Each action's reach row on midi's Interactions tab, shared by every lockable kind (open and close, lock and unlock share one) */
-const REACH_GROUPS: Record<LockAction, string> = { open: "openClose", close: "openClose", unlock: "key", lock: "key", pick: "pick", force: "force", findTrap: "findTrap", disarm: "disarm" };
+const REACH_GROUPS: Record<LockAction, string> = { open: "openClose", close: "openClose", unlock: "key", lock: "key", pick: "pick", force: "force", findTrap: "findTrap", disarm: "disarm",
+  spike: "spike", unspike: "spike" };
 
 type Snapshot = { state: LockState, broken: boolean, found: boolean, disarmed: boolean };
 const snapshot = (def: LockableDefinition, target: InteractionTarget, disposition: number): Snapshot => {
@@ -319,6 +363,11 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
   const trap = (c: InteractionContext) => data(c).trap;
   const armed = (c: InteractionContext) => { const t = trap(c); return !!t && !t.disarmed; };
   const found = (c: InteractionContext) => !!trap(c)?.found?.includes(c.subject.disposition);
+  // On the side the spikes were driven in from (none recorded: no side may pull them)
+  const fromSpikedSide = (c: InteractionContext) => {
+    const from = data(c).spikedFrom;
+    return !!from && def.side?.(c.target!, c.subject) === from;
+  };
   // A failed pick or force sets off a trap that goes off when tampered with
   const tampered = async (c: InteractionContext) => { if (armed(c) && trap(c)?.trigger === "tamper") await triggerTrap(prefix, c.target!, c.subject); };
   // Marked with who did it, and that its events are raised here (a door's updateWall doesn't raise them again)
@@ -359,7 +408,7 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
     });
   };
   action("open", { sight: false, cost: { object: 1 }, relevant: c => state(c) === "closed",
-    available: c => data(c).spiked ? say(lockKey("spikedShut")) : undefined, run: c => open(c) });
+    available: c => !data(c).spiked ? undefined : say(fromSpikedSide(c) ? textKey(def, "spikedFromHere") : lockKey("spikedShut")), run: c => open(c) });
   action("close", { sight: false, cost: { object: 1 }, relevant: c => state(c) === "open", run: c => update(c, stateChanges(def, c.target!, "closed")) });
   action("unlock", { sight: false, cost: { object: 1 },
     relevant: c => state(c) === "locked" && !!data(c).key,
@@ -370,10 +419,10 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
     available: c => hasKey(c.subject.actor, data(c).key) ? undefined : say(lockKey("noKey")),
     run: c => update(c, { ...stateChanges(def, c.target!, "locked"), ...clearTried(["pick", "force"]) }) });
   action("pick", { cost: { action: 1 },
-    relevant: c => state(c) === "locked" && num(data(c).lockDC) !== undefined,
-    available: c => data(c).jammed ? say(lockKey("jammed")) : thievesTools(c.subject.actor) ? undefined : say(lockKey("noTools")),
+    relevant: c => state(c) === "locked" && lockDC(data(c)) !== undefined,
+    available: c => data(c).jammed ? say(lockKey("jammed")) : canUseTools(c.subject.actor) ? undefined : say(lockKey("noTools")),
     run: async c => {
-      const dc = data(c).lockDC!;
+      const dc = lockDC(data(c))!;
       const roll = await tools(c, dc);
       if (!roll) return false;
       const total = roll.total ?? 0;
@@ -384,17 +433,33 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
         await tampered(c);
       }
     } });
-  // A locked one opens with its lock broken; a spiked one opens with the spikes pulled; a jammed one is no longer jammed
+  // A locked one opens with its lock broken; a spiked one opens with the spikes pulled (its Force DC + 5, else the
+  // spikedForceDC setting); a jammed one is no longer jammed
   action("force", { sight: false, cost: { action: 1 },
-    relevant: c => (state(c) === "locked" || (state(c) === "closed" && !!data(c).spiked)) && num(data(c).forceDC) !== undefined,
+    relevant: c => (state(c) === "locked" || (state(c) === "closed" && !!data(c).spiked)) && forceDC(data(c)) !== undefined,
     run: async c => {
-      const dc = data(c).forceDC!;
+      const dc = forceDC(data(c))!;
       const roll = await skill(c, "ath", dc);
       if (!roll) return false;
       if ((roll.total ?? 0) < dc) return tampered(c);
-      await open(c, { ...(state(c) === "locked" ? { [LOCK("broken")]: true } : {}), ...(data(c).spiked ? { [LOCK("spiked")]: false } : {}),
+      await open(c, { ...(state(c) === "locked" ? { [LOCK("broken")]: true } : {}), ...(data(c).spiked ? UNSPIKED : {}),
         ...(data(c).jammed ? { [LOCK("jammed")]: false } : {}) });
     } });
+  // Iron spikes (a door): driven in with a Utilize action, one spike used up; pulled out with a Utilize action, no roll,
+  // only from the side they were driven in from
+  action("spike", { cost: { action: 1 },
+    relevant: c => !!def.spikes && (state(c) === "closed" || state(c) === "locked") && !data(c).spiked,
+    available: c => spikesOf(c.subject.actor) ? undefined : say(lockKey("noSpikes")),
+    run: async c => {
+      const spikes = spikesOf(c.subject.actor);
+      if (!spikes) return false;
+      await spikes.update({ "system.quantity": Math.max(0, quantityOf(spikes) - 1) } as never);
+      await update(c, { [LOCK("spiked")]: true, [LOCK("spikedFrom")]: def.side?.(c.target!, c.subject) ?? null });
+    } });
+  action("unspike", { cost: { action: 1 },
+    relevant: c => !!def.spikes && !!data(c).spiked && fromSpikedSide(c),
+    run: c => update(c, UNSPIKED) });
+
   // Offered whether or not there is a trap (the players don't know): the roll shows no DC, and a miss reads as no trap does
   action("findTrap", { cost: { action: 1 },
     relevant: c => !found(c),
@@ -411,7 +476,7 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
     } });
   action("disarm", { cost: { action: 1 },
     relevant: c => armed(c) && found(c),
-    available: c => thievesTools(c.subject.actor) ? undefined : say(lockKey("noTools")),
+    available: c => canUseTools(c.subject.actor) ? undefined : say(lockKey("noTools")),
     run: async c => {
       const dc = num(trap(c)!.disarmDC) ?? 15;
       const roll = await tools(c, dc);
@@ -459,6 +524,7 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
     compactRow(label("key"), textInput(name("key"), data.key, label("keyHint")), [label("spiked"), checkInput(name("spiked"), data.spiked)]));
   if (data.broken) lock.append(statusLine(label("brokenStatus"), { label: label("repair"), onClick: () => set({ broken: false, jammed: false }) }));
   if (data.jammed) lock.append(statusLine(label("jammedStatus"), { label: label("repair"), onClick: () => set({ jammed: false }) }));
+  if (data.spiked) lock.append(statusLine(label(data.spikedFrom ? "spikedOneSide" : "spikedStatus"), { label: label("unspike"), onClick: () => set({ spiked: false, spikedFrom: null }) }));
   const names = [...new Set(Object.values(data.tried ?? {}).flat())].map(uuid => (fromUuidSync(uuid) as { name?: string } | null)?.name).filter(Boolean);
   if (names.length) lock.append(statusLine(label("triedStatus", { names: names.join(", ") }), { label: label("reset"), onClick: () => updateLockable(prefix, holder, clearTried()) }));
 

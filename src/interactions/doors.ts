@@ -1,5 +1,7 @@
 import { MODULE_ID, setting } from "../constants.js";
-import { lockConfigParts, lockData, lockableFor, registerLockable, stateEvents, triggerTrap, type LockData, type LockState } from "./locks.js";
+import { lockConfigParts, lockData, lockableFor, registerLockable, stateEvents, triggerTrap, type LockData, type LockState, type Side } from "./locks.js";
+import { partPath } from "./record.js";
+import { hasOwnProfile, registerObjectDefaults, woodenDefaults } from "./objects.js";
 import { objectEntries, runObjectEvent } from "./behaviour.js";
 
 /*
@@ -62,24 +64,55 @@ function onUpdateWall(wall: WallDocument.Implementation, changes: { ds?: number 
   void triggerTrap(DOOR_LOCK, wall, openerOf(wall, userId, options)).catch(err => console.error(`${MODULE_ID} | door trap`, err));
 }
 
-/** A spiked door doesn't open from its control (a player's click); forcing it (the interaction) pulls the spikes. The GM may */
+/** Which side of a door's wall a token stands (its centre against the wall's line) */
+function sideOf(wall: WallDocument.Implementation, token: TokenDocument.Implementation): Side | undefined {
+  const scene = token.parent;
+  if (!scene) return undefined;
+  const size = scene.grid.size;
+  const centre = token.object?.center ?? { x: token._source.x + (token.width * size) / 2, y: token._source.y + (token.height * size) / 2 };
+  const [x0, y0, x1, y1] = wall.c;
+  const cross = (x1 - x0) * (centre.y - y0) - (y1 - y0) * (centre.x - x0);
+  return cross === 0 ? undefined : cross > 0 ? 1 : -1;
+}
+
+const SPIKED = partPath("lock", "spiked");
+const SPIKED_FROM = partPath("lock", "spikedFrom");
+
+/** A spiked door doesn't open from its control, the GM's click too; the GM's Alt-click opens it, the spikes left in. Forcing it (the interaction) pulls them */
 function onPreUpdateWall(wall: WallDocument.Implementation, changes: { ds?: number }, options: DoorOptions): boolean | void {
   // The state it changes from, for its events (this client's update only)
   if (changes.ds !== undefined && isDoor(wall)) options.midiPriorDs = wall.ds ?? STATES().CLOSED;
-  if (!enabled() || game.user?.isGM || options.midiOpener || changes.ds !== STATES().OPEN || !isDoor(wall) || !doorData(wall).spiked) return;
-  ui.notifications?.warn(game.i18n?.localize(`${MODULE_ID}.Lock.spikedShut`) ?? "Spiked shut");
+  // Unspiked (the GM's checkbox too): the side it was spiked from goes with the spikes
+  if (foundry.utils.hasProperty(changes, SPIKED) && !foundry.utils.getProperty(changes, SPIKED) && !foundry.utils.hasProperty(changes, SPIKED_FROM)) {
+    foundry.utils.setProperty(changes, SPIKED_FROM, null);
+  }
+  if (!enabled() || options.midiOpener || changes.ds !== STATES().OPEN || !isDoor(wall) || !doorData(wall).spiked) return;
+  const gm = !!game.user?.isGM;
+  if (gm && game.keyboard?.isModifierActive("ALT")) return;
+  ui.notifications?.warn(game.i18n?.localize(`${MODULE_ID}.Lock.${gm ? "spikedShutGM" : "spikedShut"}`) ?? "Spiked shut");
   return false;
 }
 
+/** A door with no Breakable settings of its own: wood (2024 DMG, AC 15), the module's door hit points and damage threshold; opened at 0 HP */
+function registerDoorDefaults() {
+  registerObjectDefaults(`${MODULE_ID}.doors`, {
+    applies: doc => enabled() && isDoor(doc) && Number(setting("doorHP")) > 0 && !hasOwnProfile(doc),
+    profile: () => woodenDefaults("doorHP", "doorThreshold", setting("doorAtZero") === "unlock" ? "unlock" : "destroy")
+  });
+}
+
 export function registerDoorInteractions() {
+  registerDoorDefaults();
   const door = (key: string) => `${MODULE_ID}.Door.${key}`;
   registerLockable(DOOR_LOCK, {
-    kind: "door", holds: isDoor, enabled, triggersOnOpen: true, stateFields: ["ds"],
+    kind: "door", holds: isDoor, enabled, triggersOnOpen: true, stateFields: ["ds"], spikes: true,
+    side: (wall, token) => sideOf(wall as WallDocument.Implementation, token),
     all: scene => scene.walls.contents.filter(isDoor),
     state: wall => DS_STATE((wall as WallDocument.Implementation).ds),
     stateChanges: (_wall, state) => ({ ds: STATE_DS(state) }),
     text: { open: door("open"), close: door("close"), unlock: door("unlock"), lock: door("lock"), pick: door("pick"), force: door("force"),
-      findTrap: door("findTrap"), disarm: door("disarm"), trapFound: door("trapFound"), trapLabel: door("trapLabel") }
+      findTrap: door("findTrap"), disarm: door("disarm"), trapFound: door("trapFound"), trapLabel: door("trapLabel"),
+      spike: door("spike"), unspike: door("unspike"), spikedFromHere: door("spikedFromHere") }
   });
   Hooks.on("updateWall", (wall, changes, options, userId) => onUpdateWall(wall, changes as never, options as never, userId));
   Hooks.on("preUpdateWall", (wall, changes, options) => onPreUpdateWall(wall, changes as never, options as never));

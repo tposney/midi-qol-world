@@ -548,6 +548,143 @@ export function registerDoorTests(quench: any) {
           assert.include(now, "close", `after opening: ${now.join(", ")}`);
           assert.notInclude(now, "open");
         });
+
+        // Spikes: the test door is on actor1's west edge, a vertical wall, so actor1 is on its -1 side
+        const spikes = (quantity = 2) => giveItem({ name: "Spikes, Iron", type: "loot", system: { quantity, identifier: "spikes-iron", type: { value: "gear" } } });
+
+        const reason = (door: any, id: string) => MQ().interactions.available(me, door).find((o: any) => o.id === `midi-qol-world.door.${id}`)?.reason ?? "";
+        /** The DC the next Athletics roll is made against */
+        const nextSkillTarget = () => new Promise<number | undefined>(resolve => {
+          const hooks: [string, number][] = [];
+          const done = (target: number | undefined) => { for (const [name, id] of hooks) (Hooks as any).off(name, id); resolve(target); };
+          for (const name of ["dnd5e.preRollSkill", "dnd5e.preRollSkillV2"]) hooks.push([name, (Hooks as any).on(name, (config: any) => done(config?.target ?? config?.rolls?.[0]?.options?.target))]);
+          setTimeout(() => done(undefined), 8000);
+        });
+
+        it("3.22 iron spikes: Spike needs them and uses one; spiked from this side, Open says to pull them out; Pull out the spikes (no roll) unspikes it and Open works", async function (this: any) {
+          await testMessage("3.22", "spike and pull out");
+          this.timeout(20000);
+          const door = await makeDoor({});
+          assert.match(reason(door, "spike"), /spikes/i, "without spikes: refused");
+          const bundle = await spikes(2);
+          assert.include(offered(door), "spike");
+          assert.isTrue((await run("spike", door)).done, "spiked");
+          assert.isTrue(lockOf(door).spiked, "the door is spiked");
+          assert.equal(lockOf(door).spikedFrom, -1, "from actor1's side");
+          assert.equal(bundle.system.quantity, 1, "one spike used");
+          assert.match(reason(door, "open"), /this side/i, "Open: pull them out first");
+          assert.notInclude(offered(door), "spike", "not spiked twice");
+          assert.include(offered(door), "unspike");
+          assert.isTrue((await run("unspike", door)).done, "pulled out");
+          assert.isFalse(lockOf(door).spiked, "unspiked");
+          assert.isNull(lockOf(door).spikedFrom ?? null, "the side cleared");
+          assert.isTrue((await run("open", door)).done, "opens");
+          assert.equal(door.ds, STATES().OPEN);
+        });
+
+        it("3.23 spiked from the other side: no Pull out the spikes; Force against its Force DC + 5 opens it and pulls the spikes", async function (this: any) {
+          await testMessage("3.23", "other side: force +5");
+          this.timeout(20000);
+          const door = await makeDoor({ forceDC: 10, spiked: true, spikedFrom: 1 });
+          assert.notInclude(offered(door), "unspike", "not from this side");
+          assert.match(reason(door, "open"), /forced/i, "Open: it has to be forced");
+          dice(0.001);
+          const target = nextSkillTarget();
+          await run("force", door);
+          assert.equal(await target, 15, "Force DC 10 + 5");
+          assert.equal(door.ds, STATES().OPEN, "forced open");
+          assert.isFalse(lockOf(door).spiked, "the spikes pulled");
+          assert.isNull(lockOf(door).spikedFrom ?? null, "the side cleared");
+        });
+
+        it("3.24 a spiked door with no Force DC: Force against the Default Force DC setting + 5; an unspiked closed door with a Force DC: no Force", async function (this: any) {
+          await testMessage("3.24", "spiked: default force DC + 5");
+          this.timeout(20000);
+          const restore = await withSetting("defaultForceDC", 7);
+          cleanup.push(restore);
+          const plain = await makeDoor({ forceDC: 10 });
+          assert.notInclude(offered(plain), "force", "closed, not spiked: nothing to force");
+          await plain.delete();
+          const door = await makeDoor({ spiked: true });
+          assert.include(offered(door), "force");
+          dice(0.001);
+          const target = nextSkillTarget();
+          await run("force", door);
+          assert.equal(await target, 12, "the default 7 + 5");
+          assert.equal(door.ds, STATES().OPEN);
+        });
+
+        it("3.25 the GM unticking Spiked clears the side it was spiked from", async function (this: any) {
+          await testMessage("3.25", "unspiked by the GM");
+          this.timeout(10000);
+          const door = await makeDoor({ spiked: true, spikedFrom: -1 });
+          await door.update({ "flags.midi-qol-world.interactable.lock.spiked": false });
+          assert.isNull(lockOf(door).spikedFrom ?? null, "no side left behind");
+        });
+
+        it("3.26 a locked door with no DCs of its own: Pick (with thieves' tools) and Force offered from the default settings; both settings 0: neither", async function (this: any) {
+          await testMessage("3.26", "default pick and force DCs");
+          this.timeout(20000);
+          await thievesTools();
+          const door = await makeDoor({}, STATES().LOCKED);
+          assert.includeMembers(offered(door), ["pick", "force"], "from the defaults (15, 15)");
+          const restores = [await withSetting("defaultForceDC", 0), await withSetting("defaultLockDC", 0)];
+          cleanup.push(async () => { for (const restore of restores.reverse()) await restore(); });
+          const none = offered(door);
+          assert.notInclude(none, "pick", "no Pick DC anywhere");
+          assert.notInclude(none, "force", "no Force DC anywhere");
+        });
+
+        it("3.27 a door with no Breakable settings: a wooden door from the settings (AC 15, the Door hit points, the Door damage threshold), deleted at 0 HP (or unlocked, the setting); Door hit points 0: not attackable; its own settings win", async function (this: any) {
+          await testMessage("3.27", "door object defaults");
+          this.timeout(20000);
+          const door = await makeDoor({});
+          const profile = api().objects.profile(door);
+          assert.equal(profile?.ac, 15, "wood");
+          assert.equal(profile?.hp?.max, 15, "Door hit points");
+          assert.equal(profile?.dt, 5, "Door damage threshold");
+          assert.equal(profile?.onZero, "destroy", "deleted at 0 HP by default");
+          const unlock = await withSetting("doorAtZero", "unlock");
+          try { assert.equal(api().objects.profile(door)?.onZero, "unlock", "the option: unlocked"); } finally { await unlock(); }
+          await door.update({ "flags.midi-qol-world.interactable.object": { ac: 19, hp: { value: 30, max: 30 } } });
+          assert.equal(api().objects.profile(door)?.ac, 19, "its own AC wins");
+          await door.update({ "flags.midi-qol-world.interactable.object": new (foundry as any).data.operators.ForcedDeletion() });
+          const restore = await withSetting("doorHP", 0);
+          cleanup.push(restore);
+          assert.notOk(api().objects.profile(door), "no default: not attackable");
+        });
+
+        it("3.28 a spiked door: the GM's click on its control doesn't open it, the GM's Alt-click does (the spikes stay in)", async function (this: any) {
+          await testMessage("3.28", "GM click and Alt-click");
+          this.timeout(20000);
+          const door = await makeDoor({ spiked: true });
+          await door.update({ ds: STATES().OPEN });
+          assert.equal(door.ds, STATES().CLOSED, "the GM's click refused");
+          const keys = (game as any).keyboard.downKeys as Set<string>;
+          keys.add("AltLeft");
+          try { await door.update({ ds: STATES().OPEN }); } finally { keys.delete("AltLeft"); }
+          assert.equal(door.ds, STATES().OPEN, "Alt-click opens it");
+          assert.isTrue(lockOf(door).spiked, "the spikes stay in");
+        });
+
+        it("3.29 picking without thieves' tools: refused unless proficient with them; proficient, the check is rolled with disadvantage", async function (this: any) {
+          await testMessage("3.29", "pick without tools");
+          this.timeout(20000);
+          const door = await makeDoor({ lockDC: 10 }, STATES().LOCKED);
+          const before = me.actor._source.system.tools?.thief ?? null;
+          cleanup.push(() => me.actor.update({ "system.tools.thief": before ?? new (foundry as any).data.operators.ForcedDeletion() }));
+          await me.actor.update({ "system.tools.thief": { value: 0, ability: "dex" } });
+          assert.match(reason(door, "pick"), /thieves' tools/i, "no tools, not proficient: refused");
+          await me.actor.update({ "system.tools.thief": { value: 1, ability: "dex" } });
+          assert.equal(reason(door, "pick"), "", "proficient: offered");
+          let disadvantage: boolean | undefined;
+          const hook = (Hooks as any).on("dnd5e.preRollTool", (config: any) => { disadvantage = !!(config.disadvantage ?? config.rolls?.[0]?.options?.disadvantage); });
+          cleanup.push(() => (Hooks as any).off("dnd5e.preRollTool", hook));
+          dice(0.001);
+          await run("pick", door);
+          assert.isTrue(disadvantage, "rolled with disadvantage");
+          assert.equal(door.ds, STATES().CLOSED, "picked (a 20)");
+        });
       });
     },
     { displayName: "Midi QOL World 3. Door, Lock and Trap Tests" }

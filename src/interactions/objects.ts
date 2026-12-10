@@ -1,7 +1,7 @@
 import type { ObjectTargetsProvider } from "@midi-qol/types";
 import { interactionsOn, MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
-import { lockableFor, lockableOf, updateLockable } from "./locks.js";
+import { lockableFor, lockableOf, lockState, updateLockable } from "./locks.js";
 import { isWorldTargetable, tileBox, worldTarget, type WorldTarget } from "./worldTarget.js";
 import { partOf, partPath } from "./record.js";
 import { LOCK_EVENTS, runObjectEvent } from "./behaviour.js";
@@ -30,7 +30,7 @@ export interface ObjectProfile {
   dm?: DamageModification | Record<string, number> | string;
   di?: string[]; dr?: string[]; dv?: string[];
   /** At 0 HP: open (a lock holder: open, lock broken), destroy (deleted), none */
-  onZero?: "open" | "destroy" | "none";
+  onZero?: "open" | "unlock" | "destroy" | "none";
   /** false: never attackable, whatever its kind's default */
   attackable?: boolean;
   /** A preset (2024 DMG, Breaking Objects): the material gives the AC, the size the hit points; "custom": ac and hp */
@@ -58,6 +58,19 @@ const STAND_IN = "standInFor";
 const ACTOR_FLAG = "objectActor";
 const OBJECT_IMMUNE = ["poison", "psychic"];
 const defaults = new Map<string, ObjectDefaults>();
+
+/** It has Breakable settings of its own (an AC or a material): a kind's defaults then don't fill in what it leaves unset */
+export function hasOwnProfile(doc: unknown): boolean {
+  const own = storedProfile(doc) as Partial<ObjectProfile> | undefined;
+  return typeof own?.ac === "number" || (!!own?.material && own.material !== "custom") || typeof own?.hp?.max === "number";
+}
+
+/** A wooden object (2024 DMG, AC 15) with the module's hit points and damage threshold settings, and what it does at 0 HP */
+export function woodenDefaults(hpSetting: "doorHP" | "containerHP", thresholdSetting: "doorThreshold" | "containerThreshold", onZero: ObjectProfile["onZero"]): ObjectProfile {
+  const hp = Number(setting(hpSetting));
+  const dt = Number(setting(thresholdSetting));
+  return { ac: OBJECT_MATERIALS.wood, hp: { value: hp, max: hp }, ...(dt > 0 ? { dt } : {}), onZero };
+}
 
 export function registerObjectDefaults(id: string, definition: ObjectDefaults): () => void {
   defaults.set(id, definition);
@@ -248,18 +261,19 @@ async function drawn(token: TokenDocument.Implementation) {
   }
 }
 
-/** The object at 0 HP: a lock holder opens with its lock broken, "destroy" deletes it (on the active GM) */
+/** The object at 0 HP: "open", a lock holder opens with its lock broken; "unlock", its lock broken and spikes pulled, still shut; "destroy" deletes it (on the active GM) */
 async function breakObject(doc: WorldTarget, profile: ObjectProfile, standIn?: Actor.Implementation | null) {
   const onZero = profile.onZero ?? "open";
   // Its rules first (a destroyed object's are gone after): the object's own stand-in is the creature it is about
   if (standIn) await runObjectEvent(LOCK_EVENTS.broken, doc as unknown as Parameters<typeof runObjectEvent>[1], standIn, { onZero });
   if (onZero === "destroy") await doc.delete();
-  else if (onZero === "open") {
+  else if (onZero === "open" || onZero === "unlock") {
     const prefix = lockableOf(doc);
     const def = prefix ? lockableFor(prefix) : undefined;
     if (prefix && def) {
-      const opened = def.stateChanges?.(doc, "open") ?? { [partPath("lock", "state")]: "open" };
-      await updateLockable(prefix, doc, { ...opened, [partPath("lock", "broken")]: true, [partPath("lock", "spiked")]: false });
+      const to = onZero === "open" ? "open" : lockState(def, doc) === "locked" ? "closed" : undefined;
+      const state = to ? def.stateChanges?.(doc, to) ?? { [partPath("lock", "state")]: to } : {};
+      await updateLockable(prefix, doc, { ...state, [partPath("lock", "broken")]: true, [partPath("lock", "spiked")]: false, [partPath("lock", "spikedFrom")]: null });
     }
   }
   Hooks.callAll("midi-qol-world.objectBroken", doc, profile);
@@ -339,7 +353,7 @@ function objectPart(doc: WorldTarget) {
     fields.createFormGroup({ label: say("dr"), input: types("dr") }),
     fields.createFormGroup({ label: say("dv"), input: types("dv") }),
     fields.createFormGroup({ label: say("onZero"), input: fields.createSelectInput({ name: name("onZero"), value: own.onZero ?? "open",
-      options: (["open", "destroy", "none"] as const).map(value => ({ value, label: say(`onZero${value.capitalize()}`) })) }) }));
+      options: (["open", "unlock", "destroy", "none"] as const).map(value => ({ value, label: say(`onZero${value.capitalize()}`) })) }) }));
   fieldset.append(more);
 
   // What has happened to it: its hit points (kept on the flag, hp.value), repaired by the GM

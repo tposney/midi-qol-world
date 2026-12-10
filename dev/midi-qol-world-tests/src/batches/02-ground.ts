@@ -1,4 +1,4 @@
-import { MOD, api, doc, globals, openApp, testMessage, until, wait, settingsFor, player2, playerDo } from '../helpers.js';
+import { MOD, api, doc, globals, openApp, testMessage, until, wait, settingsFor, player2, playerDo, withSetting } from '../helpers.js';
 
 const PREFIX = 'World 2 ';
 const PICK_UP = 'midi-qol-world.pickUp';
@@ -435,6 +435,21 @@ export function registerGroundTests(quench: any) {
                 const now = await ids();
                 assert.includeMembers(now, [`${LOCK}.close`, TAKE], `after opening: ${now.join(', ')}`);
                 assert.notInclude(now, `${LOCK}.open`);
+            });
+
+            it('2.15 a chest with a lock and no Breakable settings: a wooden chest from the settings (AC 15, Chest hit points, Chest damage threshold); one with no lock: not attackable; Chest hit points 0: none', async function (this: any) {
+                await testMessage('2.15', 'chest object defaults');
+                this.timeout(20000);
+                const locked = await dropBeside(await chest({ state: 'locked' }));
+                const profile = api().objects.profile(locked);
+                assert.equal(profile?.ac, 15, 'wood');
+                assert.equal(profile?.hp?.max, 15, 'Chest hit points');
+                assert.equal(profile?.dt, 5, 'Chest damage threshold');
+                const restore = await withSetting('containerHP', 0);
+                try { assert.notOk(api().objects.profile(locked), 'no default'); } finally { await restore(); }
+                const [bag] = await Item.createDocuments([{ name: `${PREFIX}Sack`, type: 'container' }]);
+                const open = await dropBeside(bag, 2);
+                assert.notOk(api().objects.profile(open), 'no lock: no default');
             });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });

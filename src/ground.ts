@@ -1,8 +1,9 @@
-import { MODULE_ID, t } from "./constants.js";
+import { MODULE_ID, setting, t } from "./constants.js";
 import { itemPilesDrops } from "./providers/itemPiles.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "./socket.js";
 import { lockConfigParts, lockableFor, lockState, registerLockable } from "./interactions/locks.js";
-import { registerProfileHolder } from "./interactions/objects.js";
+import { hasOwnProfile, registerObjectDefaults, registerProfileHolder, woodenDefaults } from "./interactions/objects.js";
+import { partOf } from "./interactions/record.js";
 import { chooseToTake, moveCurrency, moveItems, reportTaken } from "./transfer.js";
 import type { Coins, ItemClass5e, PhysicalSystem, Taken } from "./types.js";
 
@@ -179,6 +180,11 @@ export function registerGround() {
   MidiQOL.entries.restrictEditing(`${MODULE_ID}.containers`, doc => ofContainer(doc) ? false : undefined);
   // A ground tile's Breakable record is its item's (it travels with it, as its lock does)
   registerProfileHolder(`${MODULE_ID}.ground`, doc => isGround(doc) ? groundItem(doc) as foundry.abstract.Document.Any | undefined : undefined);
+  // A container with a lock (a chest) with no Breakable settings of its own: a wooden one, the container settings
+  registerObjectDefaults(`${MODULE_ID}.containers`, {
+    applies: doc => isGroundContainer(doc) && Number(setting("containerHP")) > 0 && Object.keys(partOf<object>(groundItem(doc), "lock") ?? {}).length > 0 && !hasOwnProfile(doc),
+    profile: () => woodenDefaults("containerHP", "containerThreshold", "open")
+  });
   // The same on the container's ground tile: its lock is the item's, saved there
   const onTile = (doc: unknown) => !!game.user?.isGM && isGroundContainer(doc);
   const tilePart = (doc: unknown, which: "lock" | "trap") => {

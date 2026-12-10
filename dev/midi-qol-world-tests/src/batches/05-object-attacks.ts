@@ -8,7 +8,7 @@
  * immunities; the HP is written back to the profile; at 0 HP the door opens with its lock broken and the stand-in goes;
  * a stand-in no user's world target holds is removed. actor1's test weapon: +20 to hit, 5 bludgeoning, dice 0.5.
  */
-import { MOD, api, testMessage, actor1Name, getToken, createOrdered, waitFor, completeItemUseNoFumble, settingsFor } from '../helpers.js';
+import { MOD, api, testMessage, actor1Name, getToken, createOrdered, waitFor, completeItemUseNoFumble, settingsFor, withSetting } from '../helpers.js';
 
 export function registerObjectAttackTests(quench: any) {
   quench.registerBatch(
@@ -91,10 +91,12 @@ export function registerObjectAttackTests(quench: any) {
           await settle(300);
         });
 
-        it("5.1 impervious unless configured: a door's profile from its flag (poison and psychic immunity by default), not attackable over a module's default, damage reduction as text", async function (this: any) {
+        it("5.1 impervious unless configured (the door default off): a door's profile from its flag (poison and psychic immunity by default), not attackable over a module's default, damage reduction as text", async function (this: any) {
           await testMessage("5.1", "object profile");
           this.timeout(20000);
-          assert.isUndefined(api().objects.profile(await door(null)), "a door without a profile: impervious");
+          // With the module's door default off (Door hit points 0); 3.27 covers the default
+          const restore = await withSetting("doorHP", 0);
+          try { assert.isUndefined(api().objects.profile(await door(null)), "a door without a profile: impervious"); } finally { await restore(); }
           const plain = await door();
           const profile = api().objects.profile(plain);
           assert.equal(profile.ac, 15);

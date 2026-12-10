@@ -85,6 +85,13 @@ declare module "fvtt-types/configuration" {
     "midi-qol-world.oneAttempt": boolean;
     "midi-qol-world.shieldDropFree": boolean;
     "midi-qol-world.jamLocks": boolean;
+    "midi-qol-world.defaultForceDC": number;
+    "midi-qol-world.defaultLockDC": number;
+    "midi-qol-world.doorHP": number;
+    "midi-qol-world.doorThreshold": number;
+    "midi-qol-world.doorAtZero": string;
+    "midi-qol-world.containerHP": number;
+    "midi-qol-world.containerThreshold": number;
     "midi-qol-world.sendItems": boolean;
   }
   interface ModuleConfig {
