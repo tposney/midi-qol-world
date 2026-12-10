@@ -421,6 +421,21 @@ export function registerGroundTests(quench: any) {
                 assert.isTrue(game.user.isGM, 'the GM again');
                 assert.deepEqual(seen, [false, false, false, true], 'the container, its effect and its activity: no; a sword: yes');
             });
+
+            it('2.14 a chest on the ground as the world target: opening it (its state is on its item) updates the creature\'s turn model, so the hub offers Close and Take', async function (this: any) {
+                await testMessage('2.14', 'turn model follows the chest');
+                this.timeout(20000);
+                const tile = await dropBeside(await chest({ state: 'closed' }));
+                await api().targets.world.set(tile);
+                cleanup.push(() => api().targets.world.clear());
+                const ids = async () => ((await MidiQOL.turnModel.get(me))?.interactions.target ?? []).map((o: any) => o.id);
+                assert.ok(await until(async () => (await ids()).includes(`${LOCK}.open`)), 'Open offered');
+                assert.isTrue((await MidiQOL.interactions.run(`${LOCK}.open`, me, tile)).done, 'opened');
+                await wait(300);
+                const now = await ids();
+                assert.includeMembers(now, [`${LOCK}.close`, TAKE], `after opening: ${now.join(', ')}`);
+                assert.notInclude(now, `${LOCK}.open`);
+            });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });
 }

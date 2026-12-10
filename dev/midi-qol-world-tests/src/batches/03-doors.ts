@@ -533,6 +533,21 @@ export function registerDoorTests(quench: any) {
           assert.notOk(lockOf(door).jammed, "not jammed");
           assert.notOk(pickOffer(door)?.reason, "Pick still allowed");
         });
+
+        it("3.21 the door as the world target: its state changing (however it changed) updates the creature's turn model, so the hub offers Close after Open", async function (this: any) {
+          await testMessage("3.21", "turn model follows the door");
+          this.timeout(20000);
+          const door = await makeDoor();
+          await api().targets.world.set(door);
+          cleanup.push(() => api().targets.world.clear());
+          const ids = async () => ((await MQ().turnModel.get(me))?.interactions.target ?? []).map((o: any) => o.id.replace("midi-qol-world.door.", ""));
+          assert.ok(await waitFor(async () => (await ids()).includes("open"), 5000), "Open offered");
+          await door.update({ ds: STATES().OPEN });
+          await settle(300);
+          const now = await ids();
+          assert.include(now, "close", `after opening: ${now.join(", ")}`);
+          assert.notInclude(now, "open");
+        });
       });
     },
     { displayName: "Midi QOL World 3. Door, Lock and Trap Tests" }
