@@ -16,6 +16,7 @@ import { addBehaviour, OBJECT_BEHAVIOURS, registerBehaviours } from "./interacti
 import { registerShieldDrop } from "./interactions/shield.js";
 import { registerPickpocket } from "./interactions/pickpocket.js";
 import { registerCarried } from "./carried.js";
+import { recipients, registerSend, sendItem } from "./send.js";
 import { registerTraps, trapActor, trapAnimationFlags } from "./interactions/traps.js";
 import { partPath, RECORD } from "./interactions/record.js";
 import { setupSocket } from "./socket.js";
@@ -60,10 +61,11 @@ Hooks.once("setup", () => {
   registerShieldDrop();
   registerPickpocket();
   registerCarried();
+  registerSend();
   game.modules.get(MODULE_ID)!.api = {
     locks: locksApi, traps: { actor: trapActor, animationFlags: trapAnimationFlags }, behaviour: { ...behaviourApi, behaviours: OBJECT_BEHAVIOURS, add: addBehaviour }, objects: objectsApi, targets: { world: worldTargetApi },
     use: (ref: unknown, options?: { ask?: boolean }) => useObject(ref, undefined, options),
-    controls: { draw: drawObjectControls, list: objectControls }, record: { RECORD, partPath },
+    controls: { draw: drawObjectControls, list: objectControls }, record: { RECORD, partPath }, send: { item: sendItem, recipients },
     logic, loot: { service: () => MidiQOL.services.get<LootProvider>(LOOT_SERVICE), lootOf, take }, itemPiles: { isPile, onPreClickPile }, ground: { drop, onDropCanvasData, groundItem, isGround, CONTAINER_LOCK }
   };
 });

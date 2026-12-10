@@ -5,6 +5,6 @@ export const PILE_KIND = `${MODULE_ID}.pile`;
 export const PROVIDERS = { itemPiles: `${MODULE_ID}.itemPiles`, own: `${MODULE_ID}.own` };
 
 export const t = (key: string, data?: Record<string, string>) => data ? game.i18n.format(`${MODULE_ID}.${key}`, data) : game.i18n.localize(`${MODULE_ID}.${key}`);
-export const setting = <K extends "loot" | "lootProvider" | "doors" | "doorControls" | "attackObjects" | "oneAttempt" | "jamLocks" | "shieldDropFree">(key: K) => game.settings.get(MODULE_ID, key);
+export const setting = <K extends "loot" | "lootProvider" | "doors" | "doorControls" | "attackObjects" | "oneAttempt" | "jamLocks" | "shieldDropFree" | "sendItems">(key: K) => game.settings.get(MODULE_ID, key);
 /** midi's master switch for interactions */
 export const interactionsOn = () => MidiQOL.configSettings().interactions !== false;

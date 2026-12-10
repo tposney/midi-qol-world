@@ -54,6 +54,8 @@ export interface WorldApi {
   use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;
   controls: { draw: Controls["drawObjectControls"]; list: Controls["objectControls"] };
   record: { RECORD: string; partPath: typeof import("./interactions/record.js").partPath };
+  /** Sending an item to another player character (send.ts) */
+  send: { item: typeof import("./send.js").sendItem; recipients: typeof import("./send.js").recipients };
 }
 
 declare module "fvtt-types/configuration" {
@@ -63,6 +65,8 @@ declare module "fvtt-types/configuration" {
   namespace Hooks {
     interface HookConfig {
       "socketlib.ready": () => void;
+      /** dnd5e's item context menu on an actor sheet: its entries, added to */
+      "dnd5e.getItemContextOptions": (item: Item.Implementation, options: { label: string, icon: string, group?: string, visible?: () => boolean, onClick: () => void }[]) => void;
       "item-piles-preClickItemPile": (pile: TokenDocument.Implementation, interactingActor: Actor.Implementation | null | undefined) => boolean | void;
       "midi-qol-world.objectBroken": (doc: WorldTarget, profile: import("./interactions/objects.js").ObjectProfile) => void;
       "midi-qol-world.worldTargetChanged": (user: User.Implementation, target: WorldTarget | undefined) => void;
@@ -81,6 +85,7 @@ declare module "fvtt-types/configuration" {
     "midi-qol-world.oneAttempt": boolean;
     "midi-qol-world.shieldDropFree": boolean;
     "midi-qol-world.jamLocks": boolean;
+    "midi-qol-world.sendItems": boolean;
   }
   interface ModuleConfig {
     "midi-qol-world": { api: WorldApi };
