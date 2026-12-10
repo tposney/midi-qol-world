@@ -6,7 +6,8 @@ import type { Coins } from "../types.js";
 
 /*
  * M9 stage 5: picking a pocket. Sleight of Hand against the target's passive Perception (the DC isn't shown). Coins:
- * half of each kind it carries; an item: a random one it isn't wearing or wielding, light enough for a pocket (1 lb or
+ * a handful of one kind it carries (chosen at random), 1d10 and 1d10 more for each 5 the check beat the DC by, no more
+ * than it has; an item: a random one it isn't wearing or wielding, light enough for a pocket (1 lb or
  * less). Success: the thief's player and the GM are told what was lifted (or that there was nothing). Failure: the
  * target catches the thief, and the GM, the thief's player and the target's players are told; Hook
  * `midi-qol-world.pickpocket` ({ subject, target, what, success, taken }) lets the GM or a module make it react.
@@ -57,13 +58,18 @@ async function gmPickpocket(this: SocketContext, data: PickRequest): Promise<Pic
   const target = fromUuidSync(data.targetUuid) as TokenDocument.Implementation | null;
   if (!subject?.actor || !target?.actor || subject === target || subject.parent !== target.parent || !WHATS.includes(data.what)) return undefined;
   if (!subject.actor.testUserPermission(user, "OWNER") || distanceFeet(subject, target) > REACH_FEET) return undefined;
-  const success = Number(data.total) >= passivePerception(target.actor);
+  const dc = passivePerception(target.actor);
+  const success = Number(data.total) >= dc;
   const result: PickResult = { success, taken: [], currency: {} };
   if (!success) return result;
   if (data.what === "coins") {
     const held = ((target.actor.system as { currency?: Coins }).currency ?? {}) as Coins;
-    const half = Object.fromEntries(Object.entries(held).map(([k, v]) => [k, Math.floor(Number(v ?? 0) / 2)]).filter(([, v]) => (v as number) > 0)) as Coins;
-    if (Object.keys(half).length) result.currency = await moveCurrency(target.actor, subject.actor, half);
+    const kinds = Object.entries(held).filter(([, v]) => Number(v ?? 0) > 0);
+    const [kind, count] = kinds[Math.floor(Math.random() * kinds.length)] ?? [];
+    if (kind) {
+      const handful = await new Roll(`${1 + Math.floor((Number(data.total) - dc) / 5)}d10`).evaluate();
+      result.currency = await moveCurrency(target.actor, subject.actor, { [kind]: Math.min(handful.total ?? 0, Number(count)) } as Coins);
+    }
   } else {
     const items = pocketItems(target.actor);
     const item = items[Math.floor(Math.random() * items.length)];

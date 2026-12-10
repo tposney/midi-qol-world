@@ -2,7 +2,7 @@
  * 8 - Pickpocket Tests
  *
  * Picking a pocket (actor1 at Orc2, 5 ft away): offered as coins or an item on a creature within reach, not on itself;
- * Sleight of Hand against the target's passive Perception; a success lifts half of each coin or a loose item of 1 lb
+ * Sleight of Hand against the target's passive Perception; a success lifts a handful of one kind of coin or a loose item of 1 lb
  * or less (never one worn or wielded) onto the thief; a failure moves nothing and the target catches the thief; the
  * midi-qol-world.pickpocket hook reports the attempt.
  */
@@ -60,7 +60,7 @@ export function registerPickpocketTests(quench: any) {
           assert.ok(far.length && far.every((o: any) => o.reason), "Orc1 (20 ft): out of reach");
         });
 
-        it("8.2 a success lifts half of each kind of coin onto the thief; the thief and the GM are told", async function (this: any) {
+        it("8.2 a success lifts a handful of one kind of coin onto the thief (1d10, more for a bigger margin, never more than there is); the thief and the GM are told", async function (this: any) {
           await testMessage("8.2", "coins");
           this.timeout(20000);
           keep();
@@ -70,9 +70,14 @@ export function registerPickpocketTests(quench: any) {
           const before = new Set(game.messages!.map((m: any) => m.id));
           const result = await MQ().interactions.run(`${ID}#coins`, me, orc);
           assert.isTrue(result.done, result.reason);
-          assert.ok(await waitFor(() => me.actor.system.currency.gp === 5 && me.actor.system.currency.sp === 3, 5000), `lifted (${JSON.stringify(me.actor.system.currency)})`);
-          assert.equal(orc.actor.system.currency.gp, 5);
-          assert.equal(orc.actor.system.currency.sp, 4);
+          const taken = () => me.actor.system.currency.gp + me.actor.system.currency.sp;
+          assert.ok(await waitFor(() => taken() > 0, 5000), `lifted (${JSON.stringify(me.actor.system.currency)})`);
+          const { gp, sp } = me.actor.system.currency;
+          assert.isTrue((gp > 0) !== (sp > 0), `one kind of coin (${gp} gp, ${sp} sp)`);
+          assert.isAtMost(gp, 10, "no more gold than there was");
+          assert.isAtMost(sp, 7, "no more silver than there was");
+          assert.equal(orc.actor.system.currency.gp + gp, 10, "the gold moved, none lost");
+          assert.equal(orc.actor.system.currency.sp + sp, 7, "the silver moved, none lost");
           assert.ok(await waitFor(() => said(before).includes("lifts"), 3000), "told");
         });
 
