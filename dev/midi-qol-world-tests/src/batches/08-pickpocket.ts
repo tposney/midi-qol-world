@@ -103,7 +103,7 @@ export function registerPickpocketTests(quench: any) {
           assert.ok(orc.actor.items.some((i: any) => i.name === "W8 worn plate") && orc.actor.items.some((i: any) => i.name === "W8 anvil"), "the worn and the heavy stay");
         });
 
-        it("8.4 a failure moves nothing: the target catches the thief; the hook reports it", async function (this: any) {
+        it("8.4 a failure moves nothing: the target catches the thief and is offered its reaction against it; the hook reports it", async function (this: any) {
           await testMessage("8.4", "caught");
           this.timeout(20000);
           keep();
@@ -113,9 +113,17 @@ export function registerPickpocketTests(quench: any) {
           const reports: any[] = [];
           const hook = Hooks.on("midi-qol-world.pickpocket" as any, ((attempt: any) => { reports.push(attempt); }) as any);
           cleanup.push(() => Hooks.off("midi-qol-world.pickpocket" as any, hook));
+          // The reaction offer itself is midi's (its prompt): here only who is offered against whom
+          const offers: any[][] = [];
+          const offer = MQ().reactions.offerOpportunity;
+          MQ().reactions.offerOpportunity = async (...args: any[]) => { offers.push(args); return { taken: false }; };
+          cleanup.push(() => { MQ().reactions.offerOpportunity = offer; });
           const before = new Set(game.messages!.map((m: any) => m.id));
           await MQ().interactions.run(`${ID}#coins`, me, orc);
           assert.ok(await waitFor(() => said(before).includes("catches"), 5000), "caught");
+          assert.ok(await waitFor(() => offers.length === 1, 5000), "the target is offered its reaction");
+          assert.equal(offers[0][0], orc, "Orc2 reacts");
+          assert.equal(offers[0][1], me, "against the thief");
           assert.equal(orc.actor.system.currency.gp, 10, "nothing taken");
           assert.equal(me.actor.system.currency.gp, gp);
           assert.equal(reports.length, 1);

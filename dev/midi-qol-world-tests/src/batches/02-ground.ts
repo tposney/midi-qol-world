@@ -151,16 +151,16 @@ export function registerGroundTests(quench: any) {
                 assert.ok(await until(() => !game.items.get(placed.id)), 'its item deleted with it');
             });
 
-            it('2.5 a container\'s item sheet has the Midi QOL settings button under its description, opening its lock and trap parts (GM)', async function (this: any) {
+            it('2.5 a container\'s item sheet has the Midi QOL settings button in its Midi rules tab, opening its lock and trap parts (GM)', async function (this: any) {
                 await testMessage('2.5', 'container sheet');
                 this.timeout(20000);
                 const box = await chest({ lockDC: 12 });
                 await box.sheet.render({ force: true });
                 cleanup.push(() => box.sheet.close());
                 await wait(800);
-                const description = box.sheet.element.querySelector(".tab[data-tab='description']");
-                const button = description?.querySelector('[data-midi-object-settings] button');
-                assert.ok(button, 'the Midi QOL settings button under the description');
+                const tab = box.sheet.element.querySelector(".tab[data-tab='midiRules']");
+                const button = tab?.querySelector('[data-midi-object-settings] button');
+                assert.ok(button, 'the Midi QOL settings button in the Midi rules tab');
                 button.click();
                 cleanup.push(() => settingsFor(box).close());
                 assert.ok(await until(() => settingsFor(box).element?.querySelector(`[data-midi-lock='${LOCK}']`)), 'its settings open');

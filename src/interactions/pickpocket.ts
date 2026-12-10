@@ -9,7 +9,8 @@ import type { Coins } from "../types.js";
  * a handful of one kind it carries (chosen at random), 1d10 and 1d10 more for each 5 the check beat the DC by, no more
  * than it has; an item: a random one it isn't wearing or wielding, light enough for a pocket (1 lb or
  * less). Success: the thief's player and the GM are told what was lifted (or that there was nothing). Failure: the
- * target catches the thief, and the GM, the thief's player and the target's players are told; Hook
+ * target catches the thief, and the GM, the thief's player and the target's players are told; the target is offered
+ * its reaction against the thief (MidiQOL.reactions.offerOpportunity: its melee attacks, an opportunity reaction); Hook
  * `midi-qol-world.pickpocket` ({ subject, target, what, success, taken }) lets the GM or a module make it react.
  * The action in combat (Sleight of Hand is the Utilize action's). The GM moves what is taken, checking the requester
  * owns the thief and that it is beside the target.
@@ -61,7 +62,11 @@ async function gmPickpocket(this: SocketContext, data: PickRequest): Promise<Pic
   const dc = passivePerception(target.actor);
   const success = Number(data.total) >= dc;
   const result: PickResult = { success, taken: [], currency: {} };
-  if (!success) return result;
+  if (!success) {
+    // Caught: the target may react against the thief (not waited for: the thief is told at once)
+    void MidiQOL.reactions.offerOpportunity(target, subject, PICKPOCKET).catch(err => console.warn(`${MODULE_ID} | pickpocket reaction`, err));
+    return result;
+  }
   if (data.what === "coins") {
     const held = ((target.actor.system as { currency?: Coins }).currency ?? {}) as Coins;
     const kinds = Object.entries(held).filter(([, v]) => Number(v ?? 0) > 0);
