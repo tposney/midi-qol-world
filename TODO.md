@@ -34,6 +34,10 @@ always applied. Proposed checks on the GM's side (about 40 lines in `locks.ts`; 
 
 ## Planned (from the M9 plan, not built)
 
+- [ ] Interacting from afar (Tim, 2026-12-11): Mage Hand (and similar) picks locks, opens and closes, takes items and
+  uses objects within its range of the hand, not the caster's reach; Utilize/Magic action as the spell says. Today every
+  interaction needs the creature within its reach (5 ft) and attacks the weapon's range.
+
 - [ ] The traps actor's ready-made traps (poison dart, gas cloud, electric shock, lightning bolt, arrow, scything blade).
 - [ ] Region traps and mechanisms, and the Item Piles provider: not verified against the plan.
 - [ ] Stand-in gaps (plan 3f).

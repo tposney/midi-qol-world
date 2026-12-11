@@ -325,6 +325,9 @@ function objectPart(doc: WorldTarget) {
   const sizeSelect = fields.createSelectInput({ name: name("size"), value: own.size ?? "mediumResilient",
     options: Object.entries(OBJECT_SIZES).map(([value, hp]) => ({ value, label: say("sizeOption", { size: say(`sizes.${value}`), hp: String(hp) }) })) });
   const custom = compactRow(say("custom"), [say("ac"), numberInput(name("ac"), own.ac)], [say("hpMax"), numberInput(name("hp.max"), own.hp?.max)]);
+  // Presets not stored are saved only when changed (midi's data-midi-preset), so a save leaves the defaults applying
+  if (own.material == null) materialSelect.dataset.midiPreset = materialSelect.value;
+  if (own.size == null) sizeSelect.dataset.midiPreset = sizeSelect.value;
   const showCustom = () => { const isCustom = materialSelect.value === "custom"; custom.hidden = !isCustom; sizeSelect.disabled = isCustom; };
   materialSelect.addEventListener("change", showCustom);
   fieldset.append(fields.createFormGroup({ label: say("material"), input: materialSelect }), fields.createFormGroup({ label: say("size"), input: sizeSelect }), custom);
@@ -342,6 +345,9 @@ function objectPart(doc: WorldTarget) {
     options: [{ value: "all", label: say("dmAll") }, ...damageTypes] });
   const dmAmountInput = numberInput(name("dm.amount"), dmAmount, "-5");
   dmAmountInput.removeAttribute("min");
+  const onZeroSelect = fields.createSelectInput({ name: name("onZero"), value: own.onZero ?? "open",
+    options: (["open", "unlock", "destroy", "none"] as const).map(value => ({ value, label: say(`onZero${value.capitalize()}`) })) });
+  if (own.onZero == null) onZeroSelect.dataset.midiPreset = onZeroSelect.value;
   const more = document.createElement("details");
   const summary = document.createElement("summary");
   const immune = (own.di?.length ? own.di : OBJECT_IMMUNE).map(t => damageTypes.find(d => d.value === t)?.label ?? t).join(", ");
@@ -352,8 +358,7 @@ function objectPart(doc: WorldTarget) {
     fields.createFormGroup({ label: say("di"), hint: say("diHint"), input: types("di") }),
     fields.createFormGroup({ label: say("dr"), input: types("dr") }),
     fields.createFormGroup({ label: say("dv"), input: types("dv") }),
-    fields.createFormGroup({ label: say("onZero"), input: fields.createSelectInput({ name: name("onZero"), value: own.onZero ?? "open",
-      options: (["open", "unlock", "destroy", "none"] as const).map(value => ({ value, label: say(`onZero${value.capitalize()}`) })) }) }));
+    fields.createFormGroup({ label: say("onZero"), input: onZeroSelect }));
   fieldset.append(more);
 
   // What has happened to it: its hit points (kept on the flag, hp.value), repaired by the GM
