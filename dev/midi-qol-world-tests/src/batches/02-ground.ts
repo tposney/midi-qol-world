@@ -65,6 +65,7 @@ export function registerGroundTests(quench: any) {
             let held: Set<string> = new Set();
             beforeEach(function (this: any) { held = new Set(me.actor.items.map((i: any) => i.id)); });
             afterEach(async function (this: any) {
+                this.timeout(15000);
                 for (const undo of cleanup.splice(0).reverse()) { try { await undo(); } catch { /* gone */ } }
                 const taken = me.actor.items.filter((i: any) => i.name.startsWith(PREFIX) || !held.has(i.id)).map((i: any) => i.id);
                 if (taken.length) await me.actor.deleteEmbeddedDocuments('Item', taken);
@@ -169,7 +170,7 @@ export function registerGroundTests(quench: any) {
                 assert.ok(settingsFor(box).element.querySelector(`[data-midi-trap='${LOCK}']`), 'the trap part');
             });
 
-            it('2.6 dropping a shield: offered for an equipped shield; it goes on the ground in the creature\'s space (an Item Piles pile, or the module\'s ground item without Item Piles\' dropping) and out of its inventory; Utilize, or the object interaction with the house rule', async function (this: any) {
+            it('2.6 dropping a shield: offered for an equipped shield; it goes on the ground on a square beside the creature (an Item Piles pile, or the module\'s ground item without Item Piles\' dropping) and out of its inventory; Utilize, or the object interaction with the house rule', async function (this: any) {
                 await testMessage('2.6', 'drop shield');
                 this.timeout(30000);
                 const DROP = 'midi-qol-world.dropShield';
@@ -191,8 +192,7 @@ export function registerGroundTests(quench: any) {
                     cleanup.push(() => pile.delete());
                     await until(() => pile.actor?.items.size, { timeout: 5000 });
                     assert.deepEqual(pile.actor.items.map((i: any) => i.name), [`${PREFIX}Shield`], 'the shield in it');
-                    assert.equal(pile.x, me.x, 'in its space');
-                    assert.equal(pile.y, me.y);
+                    assert.equal(Math.max(Math.abs(pile.x - me.x), Math.abs(pile.y - me.y)), grid(), 'on a square beside it');
                     // Without Item Piles' dropping: the module's own ground item
                     await game.settings.set('item-piles', 'enableDroppingItems', false);
                     cleanup.push(() => game.settings.set('item-piles', 'enableDroppingItems', true));
@@ -450,6 +450,40 @@ export function registerGroundTests(quench: any) {
                 const [bag] = await Item.createDocuments([{ name: `${PREFIX}Sack`, type: 'container' }]);
                 const open = await dropBeside(bag, 2);
                 assert.notOk(api().objects.profile(open), 'no lock: no default');
+            });
+
+            it('2.16 midi\'s itemDrop service is the module\'s: a rule\'s drop puts the creature\'s item on the ground on a free square beside it (boxed in: its own space), unequipped and out of its inventory; with no token, only unequipped', async function (this: any) {
+                await testMessage('2.16', 'itemDrop provider');
+                this.timeout(30000);
+                if (game.modules.get('item-piles')?.active && game.settings.get('item-piles', 'enableDroppingItems')) {
+                    await game.settings.set('item-piles', 'enableDroppingItems', false);
+                    cleanup.push(() => game.settings.set('item-piles', 'enableDroppingItems', true));
+                }
+                assert.ok(MidiQOL.services.providers('itemDrop').some((p: any) => p.id === `${MOD}.ground` && p.active), 'the module provides it');
+                const [axe, knife] = ['Axe', 'Knife'].map(name => ({ name: `${PREFIX}${name}`, type: 'weapon', system: { type: { value: 'simpleM' }, equipped: true } }));
+                await me.actor.createEmbeddedDocuments('Item', [axe, knife]);
+                assert.isTrue(await MidiQOL.items.drop([mine('Axe')], { actor: me.actor, token: me }), 'dropped');
+                const tile = canvas.scene.tiles.find((t: any) => ground().groundItem(t)?.name === `${PREFIX}Axe`);
+                assert.ok(tile, 'a ground item');
+                cleanup.push(async () => { await tile.delete(); await wait(300); });
+                const cx = me.x + me.width * grid() / 2, cy = me.y + me.height * grid() / 2;
+                assert.equal(Math.max(Math.abs(tile.x - cx), Math.abs(tile.y - cy)), grid(), 'on a free square beside it');
+                assert.notOk(mine('Axe'), 'out of its inventory');
+                assert.isFalse(ground().groundItem(tile).system.equipped, 'no longer equipped');
+                // Boxed in by tokens on every side: in its own space
+                const ring = [-1, 0, 1].flatMap(dx => [-1, 0, 1].filter(dy => dx || dy).map(dy => ({ ...me.toObject(), _id: undefined, name: `${PREFIX}Wall`,
+                    x: me.x + dx * grid(), y: me.y + dy * grid(), actorLink: false })));
+                const blockers = await canvas.scene.createEmbeddedDocuments('Token', ring);
+                const [spare] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Club`, type: 'weapon', system: { type: { value: 'simpleM' }, equipped: true } }]);
+                try { assert.isTrue(await MidiQOL.items.drop([spare], { actor: me.actor, token: me }), 'dropped boxed in'); }
+                finally { await canvas.scene.deleteEmbeddedDocuments('Token', blockers.map((t: any) => t.id)); }
+                const own = canvas.scene.tiles.find((t: any) => ground().groundItem(t)?.name === `${PREFIX}Club`);
+                assert.ok(own, 'a ground item');
+                cleanup.push(async () => { await own.delete(); await wait(300); });
+                assert.deepEqual([own.x, own.y], [cx, cy], 'in its own space');
+                assert.isTrue(await MidiQOL.items.drop([mine('Knife')], { actor: me.actor }), 'let go of');
+                assert.ok(mine('Knife'), 'no token: kept');
+                assert.isFalse(mine('Knife').system.equipped, 'unequipped');
             });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });

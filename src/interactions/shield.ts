@@ -1,10 +1,9 @@
 import type { InteractionContext } from "@midi-qol/types";
 import { MODULE_ID, setting } from "../constants.js";
-import { asGM } from "../socket.js";
-import { itemPilesDrops } from "../providers/itemPiles.js";
+import { dropItem } from "../drop.js";
 
 /*
- * Dropping a shield: the creature's equipped shield put on the ground in its space and out of its inventory (an Item
+ * Dropping a shield: the creature's equipped shield put on the ground beside it (drop.ts dropPoint) and out of its inventory (an Item
  * Piles pile when Item Piles handles drops, else the module's own ground item); its hand empties with it (midi's hands
  * read only items the creature has). Cost: the Utilize action, as doffing it (2024 rules); with the Drop a shield
  * house rule, the free object interaction.
@@ -19,21 +18,7 @@ export const equippedShields = (actor: Actor.Implementation | null | undefined):
 
 /** The shield dropped where the creature stands; the ground item's (or pile's) uuid */
 export async function dropShield(token: TokenDocument.Implementation, shield: Item.Implementation): Promise<string | undefined> {
-  const scene = token.parent;
-  if (!scene || shield.parent !== token.actor) return undefined;
-  const size = scene.grid.size;
-  const centre = { x: token._source.x + (token.width * size) / 2, y: token._source.y + (token.height * size) / 2 };
-  await shield.update({ "system.equipped": false } as never);
-  if (itemPilesDrops()) {
-    const api = (game as unknown as { itempiles: { API: { createItemPile(options: object): Promise<{ tokenUuid?: string } | undefined> } } }).itempiles.API;
-    const data = shield.toObject() as { _id?: string };
-    delete data._id;
-    const pile = await api.createItemPile({ position: scene.grid.getTopLeftPoint(centre), sceneId: scene.id, items: [data] });
-    if (!pile?.tokenUuid) return undefined;
-    await shield.delete();
-    return pile.tokenUuid;
-  }
-  return asGM<string | undefined>("drop", { itemUuid: shield.uuid, sceneId: scene.id, x: centre.x, y: centre.y });
+  return shield.parent === token.actor ? dropItem(token, shield) : undefined;
 }
 
 export function registerShieldDrop() {

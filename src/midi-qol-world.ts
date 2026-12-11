@@ -14,6 +14,7 @@ import { registerHidden } from "./interactions/hidden.js";
 import { behaviourApi, registerObjectBehaviour, registerObjectBehaviourType, registerObjectHome } from "./interactions/behaviour.js";
 import { addBehaviour, OBJECT_BEHAVIOURS, registerBehaviours } from "./interactions/objectBehaviours.js";
 import { registerShieldDrop } from "./interactions/shield.js";
+import { registerItemDrop } from "./drop.js";
 import { registerPickpocket } from "./interactions/pickpocket.js";
 import { registerCarried } from "./carried.js";
 import { recipients, registerSend, sendItem } from "./send.js";
@@ -59,6 +60,7 @@ Hooks.once("setup", () => {
   registerLoot();
   registerGround();
   registerShieldDrop();
+  registerItemDrop();
   registerPickpocket();
   registerCarried();
   registerSend();

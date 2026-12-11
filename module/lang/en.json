@@ -175,7 +175,7 @@
   "midi-qol-world.Settings.doorControls.name": "Door controls use the door interactions",
   "midi-qol-world.Settings.doorControls.hint": "A player's click on a door's control opens or closes it as the Open and Close interactions do: the creature must be within reach, it takes the free object interaction in combat, and the door's trap and rules go off for that creature. A player with no creature on the scene gets Foundry's own click. Off: Foundry's click for every door (its trap and rules still go off).",
   "midi-qol-world.Settings.shieldDropFree.name": "Drop a shield as a free object interaction (house rule)",
-  "midi-qol-world.Settings.shieldDropFree.hint": "A creature may drop its shield to the ground (its space) as the free object interaction instead of doffing it, which takes the Utilize action. Off: dropping a shield takes the Utilize action, as doffing it does.",
+  "midi-qol-world.Settings.shieldDropFree.hint": "A creature may drop its shield to the ground (a free square beside it, else its own) as the free object interaction instead of doffing it, which takes the Utilize action. Off: dropping a shield takes the Utilize action, as doffing it does.",
   "midi-qol-world.Settings.sendItems.name": "Send items to other characters",
   "midi-qol-world.Settings.sendItems.hint": "An item's right-click menu on its owner's sheet offers Send to: another player character gets the item (or some of a stack), and it leaves the sender. Needs a GM connected.",
   "midi-qol-world.Send.label": "Send to…",

@@ -20,7 +20,6 @@ export const PICKPOCKET = `${MODULE_ID}.pickpocket`;
 type What = "coins" | "item";
 const WHATS: readonly What[] = ["coins", "item"];
 const POCKET_WEIGHT = 1;
-const REACH_FEET = 7.5;
 
 interface PickRequest { subjectUuid: string, targetUuid: string, what: What, total: number }
 export interface PickResult { success: boolean, taken: string[], currency: Coins }
@@ -58,7 +57,7 @@ async function gmPickpocket(this: SocketContext, data: PickRequest): Promise<Pic
   const subject = fromUuidSync(data.subjectUuid) as TokenDocument.Implementation | null;
   const target = fromUuidSync(data.targetUuid) as TokenDocument.Implementation | null;
   if (!subject?.actor || !target?.actor || subject === target || subject.parent !== target.parent || !WHATS.includes(data.what)) return undefined;
-  if (!subject.actor.testUserPermission(user, "OWNER") || distanceFeet(subject, target) > REACH_FEET) return undefined;
+  if (!subject.actor.testUserPermission(user, "OWNER") || distanceFeet(subject, target) > (Number(MidiQOL.interactions.reach.rule(PICKPOCKET).range) || 5)) return undefined;
   const dc = passivePerception(target.actor);
   const success = Number(data.total) >= dc;
   const result: PickResult = { success, taken: [], currency: {} };
