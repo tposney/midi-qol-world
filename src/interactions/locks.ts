@@ -110,10 +110,17 @@ export function lockableOf(doc: unknown): string | undefined {
 }
 
 const sourceOf = (def: LockableDefinition, target: unknown): unknown => def.source?.(target as InteractionTarget) ?? target;
-/** The holder's lock part, with its trap part as `trap` */
+/** Whether a stored trap part is a trap: something of it set beyond the form's defaults (a DC, an effect, notes, a
+ * band, going off when tampered with). A part saved with only defaults (the window saved with the tab untouched) isn't */
+export function trapIsSet(trap: Trap | undefined): boolean {
+  return !!trap && (num(trap.findDC) !== undefined || num(trap.disarmDC) !== undefined || !!trap.item || !!trap.notes || num(trap.band) !== undefined || trap.trigger === "tamper");
+}
+
+/** The holder's lock part, with its trap part as `trap` (only when it is a trap: trapIsSet) */
 export function lockData(def: LockableDefinition, target: unknown): LockData {
   const source = sourceOf(def, target);
-  const trap = partOf<Trap>(source, "trap");
+  const stored = partOf<Trap>(source, "trap");
+  const trap = stored && trapIsSet(stored) ? stored : undefined;
   return { ...(partOf<LockData>(source, "lock") ?? {}), ...(trap ? { trap } : {}) };
 }
 export function lockState(def: LockableDefinition, target: InteractionTarget): LockState {
@@ -248,8 +255,9 @@ export async function triggerTrap(prefix: string, target: InteractionTarget, tok
   if (token?.actor) await runObjectEvent(LOCK_EVENTS.trapTriggered, target as unknown as Parameters<typeof runObjectEvent>[1], token.actor, { by: token.uuid });
   if (trap.item && token?.uuid) {
     const band = num(trap.band);
-    if (game.user?.isGM) await gmRunTrapItem(trap.item, token.uuid, band);
-    else await asGM("runTrapItem", { itemUuid: trap.item, tokenUuid: token.uuid, band });
+    const holderUuid = (target as { uuid?: string | null }).uuid ?? undefined;
+    if (game.user?.isGM) await gmRunTrapItem(trap.item, token.uuid, band, holderUuid);
+    else await asGM("runTrapItem", { itemUuid: trap.item, tokenUuid: token.uuid, band, holderUuid });
     return;
   }
   await ChatMessage.create({ speaker: token?.actor ? ChatMessage.getSpeaker({ actor: token.actor as Actor.Stored }) : {}, content: `<p>${say(lockKey("trapTriggered"), { name: token?.name ?? "" })}</p>` });
@@ -262,7 +270,15 @@ const TRAP_SOURCE = "trapSource";
  * The runTrapItem handler: the trap's item used on the creature by the traps actor (one of its own items directly, any
  * other through a copy on it, refreshed when the item changes), its activity for the band it is set for, else the creature's level
  */
-export async function gmRunTrapItem(itemUuid: string, tokenUuid: string, band?: number): Promise<void> {
+/** Where a trap's area spreads from: its holder (a door's middle, a tile's centre), else the creature it went off on */
+function trapCentre(holderUuid: string | undefined, token: TokenDocument.Implementation): { x: number, y: number } {
+  const holder = holderUuid ? fromUuidSync(holderUuid) : undefined;
+  if (holder instanceof WallDocument) { const [x0, y0, x1, y1] = holder.c; return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }; }
+  if (holder instanceof TileDocument) return { x: holder.x + holder.width / 2, y: holder.y + holder.height / 2 };
+  return (token.object as Token.Implementation).center;
+}
+
+export async function gmRunTrapItem(itemUuid: string, tokenUuid: string, band?: number, holderUuid?: string): Promise<void> {
   const source = trapItem(itemUuid) ?? await fromUuid(itemUuid);
   const token = fromUuidSync(tokenUuid) as TokenDocument.Implementation | null;
   if (!(source instanceof Item) || !token?.object) return;
@@ -282,7 +298,10 @@ export async function gmRunTrapItem(itemUuid: string, tokenUuid: string, band?: 
   const activities = (copy?.system as { activities?: { contents: TrapActivity[] } } | undefined)?.activities?.contents ?? [];
   const activity = trapActivityFor(activities as (TrapActivity & { name?: string, midiProperties?: { automationOnly?: boolean } })[], token.actor, band);
   if (!activity) return;
-  new MidiQOL.TrapWorkflow(actor, activity, [token.object as Token.Implementation]);
+  // An area (an emanation, a burst): centred on the trap's holder, catching those around it; gone after a moment
+  const area = !!(activity as { target?: { template?: { type?: string } } }).target?.template?.type;
+  const centre = trapCentre(holderUuid, token);
+  new MidiQOL.TrapWorkflow(actor, activity, [token.object as Token.Implementation], area ? { x: centre.x, y: centre.y, removeDelay: 3 } : undefined);
   animateTrap(copy!, token, actor);
 }
 
@@ -537,6 +556,8 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
   bandSelect.dataset.dtype = "Number";
   const triggerSelect = foundry.applications.fields.createSelectInput({ name: name("trap.trigger"), value: trap.trigger ?? "open",
     options: TRAP_TRIGGERS.map(value => ({ value, label: label(`trigger.${value}`) })) } as never);
+  // Its preset is saved only when changed (midi's data-midi-preset)
+  if (trap.trigger === undefined) triggerSelect.dataset.midiPreset = triggerSelect.value;
   const notes = document.createElement("textarea");
   Object.assign(notes, { name: name("trap.notes"), rows: 2, value: trap.notes ?? "", placeholder: label("notesHint") });
   trapSet.append(
@@ -548,10 +569,17 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
     foundry.applications.fields.createFormGroup({ label: label("notes"), input: notes, stacked: true } as never));
   const status = [trap.found?.length ? label("foundStatus", { count: String(trap.found.length) }) : "", trap.disarmed ? label("disarmedStatus") : ""].filter(Boolean);
   if (status.length) trapSet.append(statusLine(status.join(" · "), { label: label("reset"), onClick: () => set({ "trap.found": [], "trap.disarmed": false }) }));
+  // A part left from no trap (saved with only defaults, then gone off): a trap set up here starts armed
+  const stored = partOf<Trap>(sourceOf(def, target), "trap");
+  if (stored?.disarmed && !trapIsSet(stored)) {
+    const armed = checkInput(name("trap.disarmed"), false);
+    armed.hidden = true;
+    trapSet.append(armed);
+  }
 
   return {
     lock: { fieldset: lock, label: label("toggleLock"), on: data.state === "locked" || num(data.lockDC) !== undefined || num(data.forceDC) !== undefined || !!data.key || !!data.spiked || !!data.broken || !!data.jammed },
-    trap: { fieldset: trapSet, label: label("toggleTrap"), on: num(trap.findDC) !== undefined || num(trap.disarmDC) !== undefined || !!trap.item || !!trap.notes || num(trap.band) !== undefined || trap.trigger === "tamper" }
+    trap: { fieldset: trapSet, label: label("toggleTrap"), on: trapIsSet(data.trap) }
   };
 }
 
@@ -572,5 +600,5 @@ export function registerLockHandlers() {
     if (!doc || !((doc as { parent?: unknown }).parent instanceof Scene)) return;
     await gmUpdateLockable(data.prefix, doc, data.changes ?? {}, data.options ?? {});
   });
-  registerGMHandler("runTrapItem", (data: { itemUuid: string, tokenUuid: string, band?: number }) => gmRunTrapItem(data.itemUuid, data.tokenUuid, num(data.band)));
+  registerGMHandler("runTrapItem", (data: { itemUuid: string, tokenUuid: string, band?: number, holderUuid?: string }) => gmRunTrapItem(data.itemUuid, data.tokenUuid, num(data.band), typeof data.holderUuid === "string" ? data.holderUuid : undefined));
 }
