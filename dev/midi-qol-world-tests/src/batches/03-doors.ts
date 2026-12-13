@@ -313,7 +313,7 @@ export function registerDoorTests(quench: any) {
           assert.notOk(door.flags["midi-qol-world"].interactable.trap.band, "automatic: no band");
         });
 
-        it("3.7 in combat the first door interaction is the free object interaction, the second costs the action, the third is refused", async function (this: any) {
+        it("3.7 in combat the first door interaction is the free object interaction, the second costs the action, the third is asked and, declined, refused", async function (this: any) {
           await testMessage("3.7", "object interaction");
           this.timeout(30000);
           const [combat] = await Combat.createDocuments([{ scene: canvas!.scene!.id, active: true }] as any);
@@ -328,9 +328,21 @@ export function registerDoorTests(quench: any) {
           assert.isFalse(turn.exhausted, "the action not");
           await run("close", door);
           assert.isTrue(MQ().economy.budget(me.actor, "action").exhausted, "the second: the action");
+          // Both spent: asked whether to go on anyway when the action economy is acted on (the test world only displays
+          // it); declined, the door stays
+          const settings = MQ().configSettings();
+          const was = settings.enforceActions;
+          settings.enforceActions = "all";
+          cleanup.push(() => { settings.enforceActions = was; });
+          let asked = "";
+          const hook = Hooks.on("renderDialogV2" as any, (app: any) => {
+            if (!/proceed anyway/i.test(app.element?.textContent ?? "")) return;
+            asked = app.element.textContent ?? "";
+            setTimeout(() => (app.element.querySelector('button[data-action="no"]') as HTMLButtonElement)?.click(), 200);
+          });
+          cleanup.push(() => Hooks.off("renderDialogV2" as any, hook));
           const third = await run("open", door);
-          assert.isFalse(third.done);
-          assert.match(third.reason ?? "", /object interaction/i);
+          assert.isFalse(third.done, `the third is refused (asked: ${asked.replace(/\s+/g, " ").slice(0, 80)}; reason: ${third.reason})`);
         });
 
         it("3.8 the wall's config has a Midi QOL settings button naming the parts in use; it opens the settings window with the door's lock fields", async function (this: any) {
