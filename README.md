@@ -229,6 +229,21 @@ window chooses another player character (a character a non-GM user owns) and how
 container with its contents, some or all of a stack, added to a matching loose stack the recipient has. The sender's
 user, both characters' players and the GM are told by whisper. Needs a GM connected.
 
+## Levels: a token's level follows its elevation
+
+On a scene with levels, Foundry changes a token's level only in a Change Level region or from the GM's token HUD: a
+creature that flies up past a rooftop keeps the level it left, and is seen, lit and blocked as a member of that level.
+With *Offer a level change when a token's elevation leaves its level* on, a token that ends a move above or below its
+own level, at a height another level covers, is offered that level, as a Change Level region offers it (*Move Up* /
+*Move Down* / *Don't Move*). Whoever moved the token is asked; the token keeps the height it has.
+
+- A level holds elevations from its bottom up to its top; the top itself belongs to the level above.
+- Not offered through a floor: a surface of the other level that restricts movement (a Define Surface region
+  behaviour), between the token's own level and where it is. A level with no such surfaces is open everywhere.
+- Declined: not asked again until the token is back in its own level, or could go to a different level.
+- Nothing is offered above, below or between every level, to a token pushed there, or while the token stands in a
+  Change Level region (the region asks).
+
 ## Interactions
 
 Ids are `midi-qol-world.<…>`. *Holder* is `door`, `container` (a ground container) or `carriedContainer`. Range in
@@ -281,6 +296,7 @@ All are world settings, in the module's settings.
 | Chest damage threshold | 5 | A hit dealing less does no damage to such a container. 0: none. |
 | Drop a shield as a free object interaction (house rule) | off | Drop shield costs the object interaction instead of the Utilize action. |
 | Send items to other characters | on | Adds *Send to…* to a physical item's right-click menu on its owner's sheet. |
+| Offer a level change when a token's elevation leaves its level | on | A token that ends a move outside its level's elevations, at a height another level covers, is offered that level (see Levels). |
 
 ## Object settings (GM)
 

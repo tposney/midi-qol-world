@@ -21,6 +21,7 @@ import { recipients, registerSend, sendItem } from "./send.js";
 import { registerTraps, trapActor, trapAnimationFlags } from "./interactions/traps.js";
 import { partPath, RECORD } from "./interactions/record.js";
 import { setupSocket } from "./socket.js";
+import { registerLevelFollow } from "./levels.js";
 import type { LootProvider } from "./types.js";
 
 /*
@@ -64,6 +65,7 @@ Hooks.once("setup", () => {
   registerPickpocket();
   registerCarried();
   registerSend();
+  registerLevelFollow();
   game.modules.get(MODULE_ID)!.api = {
     locks: locksApi, traps: { actor: trapActor, animationFlags: trapAnimationFlags }, behaviour: { ...behaviourApi, behaviours: OBJECT_BEHAVIOURS, add: addBehaviour }, objects: objectsApi, targets: { world: worldTargetApi },
     use: (ref: unknown, options?: { ask?: boolean }) => useObject(ref, undefined, options),

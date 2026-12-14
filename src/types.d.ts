@@ -93,6 +93,7 @@ declare module "fvtt-types/configuration" {
     "midi-qol-world.containerHP": number;
     "midi-qol-world.containerThreshold": number;
     "midi-qol-world.sendItems": boolean;
+    "midi-qol-world.levelFollowsElevation": boolean;
   }
   interface ModuleConfig {
     "midi-qol-world": { api: WorldApi };

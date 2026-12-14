@@ -32,6 +32,13 @@ always applied. Proposed checks on the GM's side (about 40 lines in `locks.ts`; 
 - [ ] Items dropped and picked up come back equipped (seen 2026-12-11 with Sidecull II); check whether pick-up or the
   hand set re-equips them.
 
+## Levels follow elevation (built 2026-12-14, `src/levels.ts`)
+
+- [ ] Tried only as the GM (Flotsam Canal Market, tp-game-v5); a player moving their own token is not yet tried.
+- [ ] No Quench test: the test world has no scene with levels. Unit test of the rule only (`tests/logic.test.ts`).
+- [ ] "Open" is only the other level's Define Surface regions. A level whose map has floor without a surface (Flotsam's
+  outdoor streets) offers the change from underneath it; core's level textures could say where there is floor.
+
 ## Planned (from the M9 plan, not built)
 
 - [ ] Interacting from afar (Tim, 2026-12-11): Mage Hand (and similar) picks locks, opens and closes, takes items and
@@ -41,3 +48,16 @@ always applied. Proposed checks on the GM's side (about 40 lines in `locks.ts`; 
 - [ ] The traps actor's ready-made traps (poison dart, gas cloud, electric shock, lightning bolt, arrow, scything blade).
 - [ ] Region traps and mechanisms, and the Item Piles provider: not verified against the plan.
 - [ ] Stand-in gaps (plan 3f).
+
+## Foundry 15: core Interactable Objects
+
+Interactable Objects won the V15 Patreon feature vote (closed 2026-11-30; Tim, 2026-12-14). As described on the ballot:
+interactivity attached to Scene objects such as Tiles and Regions, used by players from the canvas, the GM deciding what
+can be discovered, who can use each object and what happens; core interactions without scripting, custom ones in
+JavaScript; possibly system-defined rules (a skill check to pick a lock, an action cost), shared loot for containers,
+and door controls rebuilt on it. Prototyped in Ember (`EmberInteractable`). Tracker: foundryvtt/foundryvtt#227
+(once "Placeable Items": a new embedded document and layer; which shape core takes is not yet public).
+
+- [ ] Watch #227 and the V15 prototypes; when the API is visible, plan the module's objects (ground items, containers,
+  doors, locks, traps, levers) on core's interactables, not beside them.
+- [ ] Until then, no new placeable of our own (a custom layer over scene flags): ground items stay a tile and its item.

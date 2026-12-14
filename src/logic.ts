@@ -101,3 +101,20 @@ export function actionStored(entries: readonly { do?: unknown }[], action: unkno
     && (sameData(a, action) || walk((a as { then?: unknown }).then) || walk((a as { else?: unknown }).else)));
   return entries.some(entry => walk(entry.do));
 }
+
+/** A scene level's elevation range */
+export interface LevelRange { id: string; bottom: number; top: number }
+
+/** Whether a level holds an elevation: from its bottom up to its top, which belongs to the level above; a flat level holds its one elevation */
+export const levelHolds = (level: LevelRange, elevation: number) =>
+  elevation >= level.bottom && (elevation < level.top || level.top === level.bottom);
+
+/**
+ * The levels a token at this elevation could be moved to: none while its own level holds the elevation, else the other
+ * levels that hold it (none: above, below or between every level).
+ */
+export function levelsForElevation(levels: LevelRange[], own: string, elevation: number): string[] {
+  const current = levels.find(level => level.id === own);
+  if (!current || levelHolds(current, elevation)) return [];
+  return levels.filter(level => level.id !== own && levelHolds(level, elevation)).map(level => level.id);
+}

@@ -178,6 +178,8 @@
   "midi-qol-world.Settings.shieldDropFree.hint": "A creature may drop its shield to the ground (a free square beside it, else its own) as the free object interaction instead of doffing it, which takes the Utilize action. Off: dropping a shield takes the Utilize action, as doffing it does.",
   "midi-qol-world.Settings.sendItems.name": "Send items to other characters",
   "midi-qol-world.Settings.sendItems.hint": "An item's right-click menu on its owner's sheet offers Send to: another player character gets the item (or some of a stack), and it leaves the sender. Needs a GM connected.",
+  "midi-qol-world.Settings.levelFollowsElevation.name": "Offer a level change when a token's elevation leaves its level",
+  "midi-qol-world.Settings.levelFollowsElevation.hint": "On a scene with levels, a token that ends a move above or below its own level, at a height another level covers (a creature flying up past a rooftop), is offered that level, keeping its height; whoever moved it is asked. Not offered through a floor (a surface of that level that restricts movement). Core changes a token's level only in a Change Level region or from the GM's token HUD.",
   "midi-qol-world.Send.label": "Send to…",
   "midi-qol-world.Send.title": "Send {item}",
   "midi-qol-world.Send.to": "To",
