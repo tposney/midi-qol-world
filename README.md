@@ -191,8 +191,8 @@ can have named states (off, on). Ready-made behaviours fill in the rules (see [B
 A region with the behaviour *Run its rules* runs its rules when a creature enters or leaves it, or starts or ends its
 turn in it. Movement pauses while they run.
 
-Actions that change the scene (state, show or hide, doors, a tile's image, reveals, traps) are made by the GM, and only
-when the action is stored on the object.
+Actions that change the scene (state, show or hide, doors, a tile's image, examine's results, traps) are made by the GM,
+and only when the action is stored on the object.
 
 ### Hidden things and Search
 
@@ -339,11 +339,12 @@ Events an object's rules can use (`on`): `object.used`, `object.state` (any obje
 `attacked`, `hit`, `missed`, `damaged` (doors, walls, tiles, through the stand-in); `object.entered`, `object.left`,
 `object.turnStart`, `object.turnEnd` (regions with *Run its rules*). The creature that acted is the rule's actor.
 
-Actions the module adds: Set the object's state (`objectState`: set a named state or step next/previous), Show or hide
-(`show`: hide, show, toggle, follow the state), Set a door (`door`: open, closed, locked, toggle, follow), Change a
-tile's image (`texture`), Reveal (`reveal`: a text and/or journal page to the creature, the GM or everyone), Examine
-(`examine`), Set off a trap (`trap`: an item and an optional band), Play a sound (`sound`: volume, everyone or only
-the user).
+Actions the module adds: Set the object's state (`objectState`: set a named state or step next/previous), Set a door
+(`door`: open, closed, locked, toggle, follow), Change a tile's image (`texture`), Examine (`examine`), Set off a trap
+(`trap`: an item and an optional band), Play a sound (`sound`: volume, everyone or only the user). It extends midi's
+Show or hide (`show`): an object's rule can hide, show or toggle the scene's documents, or have them follow its state.
+To say something, use midi's Tell (`tell`: a text and/or a journal page to the creature, the GM or everyone); an
+object's rule speaks as the object.
 
 A use rule's `takes`: `action`, `bonus`, `reaction`, `none`; unset, the object interaction. A rule whose condition
 doesn't hold isn't done and costs nothing. Rule limits are counted on the object, not the creature.

@@ -314,10 +314,13 @@ an Automated Animations entry per starting trap. `registerTraps`: on `ready` the
 - `runObjectEvent(eventId, doc, actor, extra)` → `MidiQOL.entries.run(eventId, { actor, event: { object: { uuid,
   name, state }, ...extra } })`.
 - Actions registered with `MidiQOL.entries.registerAction` (data models from `actionModels()`, templates
-  `midi-qol-world.Template.<key>`): `objectState`, `show`, `door`, `texture`, `reveal` (scene actions: the GM action
-  `objectAction`, applied by `appliers`), `examine` (rolls on the actor's client, then `objectAction` reveals results),
-  `trap` (`objectAction` → `gmRunTrapItem`), `sound` (`AudioHelper.play` on the acting client). Scene actions only run
-  with `found.home === "object"`. A changed state calls `midi-qol-world.objectState` and runs `object.state`.
+  `midi-qol-world.Template.<key>`): `objectState`, `door`, `texture` (scene actions: the GM action `objectAction`,
+  applied by `appliers`), `show` (registered over midi's `show`, so its model and words replace midi's: with
+  `documents` or `hidden: "follow"` a scene action, otherwise `run.base`, midi's handler, for a creature's token),
+  `examine` (rolls on the actor's client, then `objectAction` reveals results), `trap` (`objectAction` →
+  `gmRunTrapItem`), `sound` (`AudioHelper.play` on the acting client). Scene actions only run with
+  `found.home === "object"`. A changed state calls `midi-qol-world.objectState` and runs `object.state`. Text and
+  journal pages are midi's `tell`, which speaks as the object in an object's rule (the `read` behaviour uses it).
 - Interaction `midi-qol-world.object.use`: targets `door`, `wall`, `tile`, `placeable`; range 5; a variant per
   `object.used` entry (label, description as hint); cost from `takes`; returns false (nothing spent) when no entry ran.
 - `preUpdate<Placeable>`: `parseRules` turns a string `entries` field into data (invalid JSON or a non-list refuses

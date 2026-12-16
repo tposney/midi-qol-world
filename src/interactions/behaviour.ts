@@ -145,7 +145,6 @@ async function reveal(doc: SceneDoc, params: Reveal, user: User) {
   const html = await foundry.applications.ux.TextEditor.implementation.enrichHTML(content, { secrets: false });
   await ChatMessage.implementation.create({ content: html, whisper, speaker: { alias: doc.name || say("object") } });
 }
-appliers.set("reveal", (doc, params, user) => reveal(doc, params as Reveal, user));
 // The examine roll's results: those whose DC the total meets
 appliers.set("examine", async (doc, params, user, extra) => {
   const total = Number(extra?.total);
@@ -245,15 +244,14 @@ function actionModels(): Record<string, { label: string, model: ActionModel, ini
   return {
     objectState: { label: "Set the object's state", initial: { step: "next" }, variants: "set?",
       model: model(() => ({ set: str("State"), step: pick("Step", ["next", "previous"]), object: str("Object (uuid; empty: this one)") })) },
+    // midi's show (a creature's token), with the object's scene's documents and "follow" (shown while the object is on)
     show: { label: "Show or hide", initial: { documents: [], hidden: true },
-      model: model(() => ({ documents: new ListField({ ...opt, label: "Documents (uuids)" }),
+      model: model(() => ({ documents: new ListField({ ...opt, label: "Documents (uuids)" }), to: str("Whose token (a creature: self, target)"),
         hidden: pick("Hidden", ["true", "false", "toggle", "follow"], { true: true, false: false }) })) },
     door: { label: "Set a door", initial: { state: "open" },
       model: model(() => ({ door: str("Door (uuid)"), state: pick("State", ["open", "closed", "locked", "toggle", "follow"]) })) },
     texture: { label: "Change a tile's image", initial: {},
       model: model(() => ({ src: new f.FilePathField({ required: false, categories: ["IMAGE"], label: "Image" }), tile: str("Tile (uuid; empty: this one)") })) },
-    reveal: { label: "Reveal", initial: { to: "self" },
-      model: model(() => ({ text: str("Text"), page: str("Journal page (uuid)"), to: to() })) },
     examine: { label: "Examine (a skill check revealing what its total meets)", initial: { skills: ["inv"], to: "self" },
       model: model(() => ({ skills: new ManyField({ ...opt, label: "Skills" }, { choices: skills, list: true }), to: to(),
         results: new f.ArrayField(new f.SchemaField({ dc: new f.NumberField({ required: true, integer: true, label: "DC" }), text: str("Text"), page: str("Journal page (uuid)") }), { required: false, label: "Results" }) })) },
@@ -421,7 +419,10 @@ export function registerObjectBehaviour() {
     ...Object.entries(LOCK_EVENTS).map(([k, v]) => [v, k] as const)] as const)
     MidiQOL.entries.registerEvent(id, { collect: collectFor(id), wording: { sentence: `${MODULE_ID}.Object.Event.${key}`, group: "happens", only: "object" } });
   const models = actionModels();
-  const handlers: Record<string, ActionHandler> = { sound: soundAction, trap: trapAction, examine: examineAction };
+  // show: the scene's documents (and "follow") through the GM; a creature's token is midi's own show
+  const showScene = sceneAction("show");
+  const showAction: ActionHandler = run => [run.action.documents ?? []].flat().length || run.action.hidden === "follow" ? showScene(run) : run.base?.(run);
+  const handlers: Record<string, ActionHandler> = { sound: soundAction, trap: trapAction, examine: examineAction, show: showAction };
   for (const [key, { label, model, initial, variants }] of Object.entries(models))
     MidiQOL.entries.registerAction(key, handlers[key] ?? sceneAction(key), { label, model, initial, variants, templates: `${MODULE_ID}.Template.${key}` });
   registerGMHandler("objectAction", gmObjectAction);

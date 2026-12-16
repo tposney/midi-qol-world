@@ -54,7 +54,7 @@ export const OBJECT_BEHAVIOURS: readonly ObjectBehaviour[] = [
   { id: "examine", documents: ANY,
     rule: doc => ({ id: "examine", on: "object.used", label: useLabel("examine", doc), takes: "none", do: [{ type: "examine", skills: ["inv", "prc"], to: "self", results: [{ dc: 10, text: say("examine.low") }, { dc: 15, text: say("examine.high") }] }] }) },
   { id: "read", documents: ANY,
-    rule: doc => ({ id: "read", on: "object.used", label: useLabel("read", doc), takes: "none", do: [{ type: "reveal", text: say("read.text"), to: "self" }] }) },
+    rule: doc => ({ id: "read", on: "object.used", label: useLabel("read", doc), takes: "none", do: [{ type: "tell", text: say("read.text"), to: "self" }] }) },
   { id: "trapWhenEntered", documents: ["Region"], regionBehavior: true,
     rule: () => ({ id: "trap", on: "object.entered", do: [{ type: "trap", item: defaultTrap() }] }) }
 ];
