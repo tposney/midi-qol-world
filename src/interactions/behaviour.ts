@@ -83,7 +83,7 @@ export async function runObjectEvent(eventId: string, doc: SceneDoc, actor: Acto
 /* Actions: each changes the scene through the GM, checked against the object's stored actions */
 
 /** Whether `action` is one of the object's stored actions (in any entry, at any depth) */
-const storedAction = (doc: unknown, action: unknown) => actionStored(objectEntries(doc), action);
+const storedAction = (doc: unknown, action: unknown) => actionStored(objectEntries(doc), action, MidiQOL.entries.branchKeys());
 
 /** A document of the object's own scene, by uuid */
 function sameScene(doc: SceneDoc, uuid: unknown): SceneDoc | undefined {

@@ -95,10 +95,10 @@ const sameData = (a: unknown, b: unknown): boolean => {
   return [...keys].every(key => sameData((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 };
 
-/** Whether an action is one of the entries' actions, at any depth (their then and else): the GM applies only those */
-export function actionStored(entries: readonly { do?: unknown }[], action: unknown): boolean {
+/** Whether an action is one of the entries' actions, at any depth (their branches, under the keys midi names: MidiQOL.entries.branchKeys()): the GM applies only those */
+export function actionStored(entries: readonly { do?: unknown }[], action: unknown, branches: readonly string[]): boolean {
   const walk = (list: unknown): boolean => Array.isArray(list) && list.some(a => !!a && typeof a === "object"
-    && (sameData(a, action) || walk((a as { then?: unknown }).then) || walk((a as { else?: unknown }).else)));
+    && (sameData(a, action) || branches.some(branch => walk((a as Record<string, unknown>)[branch]))));
   return entries.some(entry => walk(entry.do));
 }
 
