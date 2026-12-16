@@ -137,22 +137,22 @@ export function registerObjectRuleTests(quench: any) {
           assert.notOk(shown().some(c => c.includes("the hidden rune")), "not the DC 99 one");
         });
 
-        it("7.5 a check on an object: the creature using it rolls; then on a success, else on a failure", async function (this: any) {
-          await testMessage("7.5", "check then else");
+        it("7.5 a check on an object: the creature using it rolls; ifPassed on a success, ifFailed on a failure", async function (this: any) {
+          await testMessage("7.5", "check ifPassed ifFailed");
           this.timeout(30000);
           const rule = (dc: number) => [{ id: "push", on: "object.used", label: "Push the statue", takes: "none",
-            do: [{ type: "check", skill: ["ath"], dc, then: [{ type: "objectState", set: "on" }], else: [{ type: "objectState", set: "stuck" }] }] }];
+            do: [{ type: "check", skill: ["ath"], dc, ifPassed: [{ type: "objectState", set: "on" }], ifFailed: [{ type: "objectState", set: "stuck" }] }] }];
           const random = CONFIG.Dice.randomUniform;
           cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
           const easy = await leverRoom(rule(5));
           await easy.tile.update({ [`flags.${MOD}.interactable.state.states`]: ["off", "on", "stuck"] });
           CONFIG.Dice.randomUniform = () => 0.001;
           await MQ().interactions.run(`${MOD}.object.use#push`, me, easy.tile);
-          assert.ok(await waitFor(() => state(easy.tile) === "on", 6000), `a 20 against DC 5: then (${state(easy.tile)})`);
+          assert.ok(await waitFor(() => state(easy.tile) === "on", 6000), `a 20 against DC 5: ifPassed (${state(easy.tile)})`);
           await easy.tile.update({ [`flags.${MOD}.interactable.entries`]: rule(40) });
           CONFIG.Dice.randomUniform = () => 0.999;
           await MQ().interactions.run(`${MOD}.object.use#push`, me, easy.tile);
-          assert.ok(await waitFor(() => state(easy.tile) === "stuck", 6000), `a 1 against DC 40: else (${state(easy.tile)})`);
+          assert.ok(await waitFor(() => state(easy.tile) === "stuck", 6000), `a 1 against DC 40: ifFailed (${state(easy.tile)})`);
         });
 
         it("7.6 a floor trap: a region with \"Run its rules\" whose rule on entering sets off the traps actor's Electric Shock on the creature", async function (this: any) {
@@ -240,7 +240,7 @@ export function registerObjectRuleTests(quench: any) {
           this.timeout(20000);
           const x = me._source.x - 3 * canvas!.grid!.size;
           const wall = await make("Wall", { c: [x, me._source.y, x, me._source.y + canvas!.grid!.size], door: 1,
-            flags: { [MOD]: { interactable: { entries: [{ id: "burn", on: "hit", do: [{ type: "damage", formula: "2d6", damageType: "fire", to: "attacker" }] }] } } } });
+            flags: { [MOD]: { interactable: { entries: [{ id: "burn", on: "hit", do: [{ type: "damage", formula: "2d6", damageType: "fire", to: "source" }] }] } } } });
           await settingsFor(wall).render({ force: true });
           cleanup.push(() => settingsFor(wall).close());
           assert.ok(await waitFor(() => !!settingsFor(wall).element?.querySelector("[data-midi-world-rules] [data-midi-world-behaviours]"), 5000), "the Rules part");
@@ -272,8 +272,8 @@ export function registerObjectRuleTests(quench: any) {
           editor.ed.expanded = true;
           await editor.render({ force: true });
           const field = (name: string) => editor.element.querySelector(`.midi-qol-entries [data-entries-at='0'][data-entries-field='${name}']`);
-          await waitFor(() => !!field("label"), 3000);
-          assert.ok(field("label"), "the rule's pane open");
+          await waitFor(() => !!field("on"), 3000);
+          assert.ok(field("on"), "the rule's pane open");
           assert.isNull(field("who.is"), "no For whom on an object's rule");
           const off = (globalThis as any).MidiQOL.entries.registerTriggers("object.door", ["w7.knocked"]);
           assert.isTrue(offered("object.door").has("w7.knocked"), "a module's trigger added");
@@ -286,7 +286,7 @@ export function registerObjectRuleTests(quench: any) {
           this.timeout(30000);
           const { tile, door, light } = await leverRoom([{ id: "lever", on: "object.used", label: "Pull the lever", takes: "none", do: [
             { type: "objectState", step: "next" }, { type: "door", door: "@door", state: "follow" }, { type: "show", documents: ["@light"], hidden: "follow" },
-            { type: "reveal", text: "A click", to: "all" }, { type: "sound", src: "sounds/lock.wav", volume: 0.5, everyone: true }, { type: "objectState", set: "on" }] }]);
+            { type: "tell", text: "A click", to: "all" }, { type: "sound", src: "sounds/lock.wav", volume: 0.5, everyone: true }, { type: "objectState", set: "on" }] }]);
           const app = await api().behaviour.edit(tile);
           cleanup.push(() => settingsFor(tile).close());
           const form = () => settingsFor(tile).element?.querySelector(".midi-qol-entries") as HTMLElement | null;
@@ -294,8 +294,8 @@ export function registerObjectRuleTests(quench: any) {
           assert.equal(app, settingsFor(tile), "behaviour.edit opens the object's settings");
           const lines = [...form()!.querySelectorAll(".midi-qol-entries-actions [data-entries-action='open']")].map((a: any) => a.textContent);
           assert.deepEqual(lines, ["step this object to its next state", `set the door ${door.uuid} to this object's state`, `show while this object is on: ${light.uuid}`,
-            "reveal \"A click\" to everyone", "play sounds/lock.wav at volume 0.5 for everyone", "set this object to the state on"], "each action in words");
-          // The reveal's text edited in its sentence
+            "tell everyone: A click", "play sounds/lock.wav at volume 0.5 for everyone", "set this object to the state on"], "each action in words");
+          // The tell's text edited in its sentence
           (form()!.querySelector("[data-entries-action='open'][data-path='0.do.3']") as HTMLElement).click();
           let text: HTMLInputElement | null = null;
           assert.ok(await waitFor(() => !!(text = form()?.querySelector("[data-entries-at='0.do.3'][data-entries-field='text']") as HTMLInputElement | null), 5000), "opened: its text field");
@@ -360,7 +360,7 @@ export function registerObjectRuleTests(quench: any) {
           const [trapItem] = await Item.createDocuments([{ name: "W7 door trap", type: "feat", system: { activities: { w7trapdamage0000: { _id: "w7trapdamage0000", type: "damage",
             activation: { type: "special" }, damage: { parts: [{ custom: { enabled: true, formula: "3" }, types: ["fire"] }] } } } } }] as any);
           cleanup.push(() => (trapItem as any).delete());
-          const say = (text: string) => ({ type: "reveal", text, to: "self" });
+          const say = (text: string) => ({ type: "tell", text, to: "self" });
           const rules = [
             { id: "u", on: "object.unlocked", do: [say("W7 unlocked")] },
             { id: "o", on: "object.opened", do: [{ type: "show", documents: [light.uuid], hidden: false }, say("W7 opened")] },
@@ -393,7 +393,7 @@ export function registerObjectRuleTests(quench: any) {
           const x = me._source.x - squares * g, y = me._source.y;
           const events = ["opened", "closed", "locked", "unlocked"];
           const tag = `W7.${foundry.utils.randomID(4)}`;
-          const entries = events.map(e => ({ id: e, on: `object.${e}`, do: [{ type: "reveal", text: `${tag} ${e}`, to: "self" }] }));
+          const entries = events.map(e => ({ id: e, on: `object.${e}`, do: [{ type: "tell", text: `${tag} ${e}`, to: "self" }] }));
           const door = await make("Wall", { c: [x, y - g, x, y], door: CONST.WALL_DOOR_TYPES.DOOR, ds, flags: { [MOD]: { interactable: { entries } } } });
           const before = new Set(game.messages!.map((m: any) => m.id));
           const said = () => game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string)
