@@ -161,7 +161,7 @@ export function registerObjectAttackTests(quench: any) {
           }
         });
 
-        it("5.4 at 0 HP the door opens with its lock broken and the stand-in goes", async function (this: any) {
+        it("5.4 at 0 HP the door opens with its lock broken and the stand-in goes; shut again, damage breaks it again", async function (this: any) {
           await testMessage("5.4", "broken");
           this.timeout(40000);
           await rule(true);
@@ -175,6 +175,15 @@ export function registerObjectAttackTests(quench: any) {
           assert.isTrue(wall.flags["midi-qol-world"].interactable.lock.broken, "the lock broken");
           assert.equal(hp(wall), 0);
           assert.ok(await waitFor(() => !standIns().length, 3000), "the stand-in removed");
+          // Shut again and spiked, still at 0 HP: damage breaks it again
+          await world().clear();
+          await scene().updateEmbeddedDocuments("Wall", [{ _id: wall.id, ds: STATES().CLOSED, "flags.midi-qol-world.interactable.lock.spiked": true }]);
+          await world().set(wall);
+          await attack(item);
+          assert.ok(await waitFor(() => wall.ds === STATES().OPEN, 5000), "broken again: opened");
+          assert.isFalse(wall.flags["midi-qol-world"].interactable.lock.spiked, "the spikes pulled");
+          assert.equal(hp(wall), 0);
+          assert.ok(await waitFor(() => !standIns().length, 3000), "its stand-in removed");
         });
 
         it("5.5 a use whose target affects creatures or objects targets the object without the rule; releasing the world target removes the stand-in", async function (this: any) {

@@ -86,7 +86,9 @@ function onPreUpdateWall(wall: WallDocument.Implementation, changes: { ds?: numb
   if (foundry.utils.hasProperty(changes, SPIKED) && !foundry.utils.getProperty(changes, SPIKED) && !foundry.utils.hasProperty(changes, SPIKED_FROM)) {
     foundry.utils.setProperty(changes, SPIKED_FROM, null);
   }
-  if (!enabled() || options.midiOpener || changes.ds !== STATES().OPEN || !isDoor(wall) || !doorData(wall).spiked) return;
+  // Spiked as this update leaves it: one that pulls the spikes as it opens the door (broken at 0 HP) is not stopped by them
+  const spiked = foundry.utils.hasProperty(changes, SPIKED) ? !!foundry.utils.getProperty(changes, SPIKED) : !!doorData(wall).spiked;
+  if (!enabled() || options.midiOpener || changes.ds !== STATES().OPEN || !isDoor(wall) || !spiked) return;
   const gm = !!game.user?.isGM;
   if (gm && game.keyboard?.isModifierActive("ALT")) return;
   ui.notifications?.warn(game.i18n?.localize(`${MODULE_ID}.Lock.${gm ? "spikedShutGM" : "spikedShut"}`) ?? "Spiked shut");

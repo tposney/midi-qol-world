@@ -190,10 +190,13 @@ function centreOf(doc: WorldTarget, from?: { x: number, y: number }): { x: numbe
   return { x: (bounds?.x ?? 0) + (bounds?.width ?? 0) / 2, y: (bounds?.y ?? 0) + (bounds?.height ?? 0) / 2, elevation: Number.isFinite(bottom) ? bottom! : 0 };
 }
 
+/** The hit points its stand-in has: an object broken at 0 that still stands (a door shut again) has 1, so damage breaks it again */
+const standInHp = (profile: ObjectProfile) => Math.max(1, profile.hp.value ?? profile.hp.max);
+
 /** The profile as the stand-in's actor data (the token's delta) */
 function standInSystem(profile: ObjectProfile) {
   return {
-    attributes: { ac: { calc: "flat", flat: profile.ac }, hp: { value: profile.hp.value, max: profile.hp.max, ...(profile.dt ? { dt: profile.dt } : {}) } },
+    attributes: { ac: { calc: "flat", flat: profile.ac }, hp: { value: standInHp(profile), max: profile.hp.max, ...(profile.dt ? { dt: profile.dt } : {}) } },
     traits: {
       di: { value: profile.di ?? [] }, dr: { value: profile.dr ?? [] }, dv: { value: profile.dv ?? [] },
       dm: { amount: Object.fromEntries(Object.entries(typeof profile.dm === "object" ? profile.dm : {}).map(([type, n]) => [type, String(n)])) }
@@ -219,7 +222,12 @@ export async function gmObjectStandIn(uuid: string, from?: { x: number, y: numbe
   const profile = objectProfile(doc);
   if (!profile || !isWorldTargetable(doc)) return undefined;
   const existing = standInOf(doc);
-  if (existing) return existing.uuid ?? undefined;
+  if (existing) {
+    // A stand-in left from before (the object repaired, edited or shut again since) takes the object's hit points now
+    const hp = (existing.actor?.system as { attributes?: { hp?: { value?: number } } } | undefined)?.attributes?.hp?.value;
+    if (hp !== standInHp(profile)) await existing.actor?.update({ "system.attributes.hp.value": standInHp(profile) } as never);
+    return existing.uuid ?? undefined;
+  }
   const actor = await objectActor();
   const scene = doc.parent;
   if (!actor || !scene) return undefined;
@@ -284,9 +292,10 @@ async function onStandInHp(token: TokenDocument.Implementation) {
   const doc = standInObject(token);
   const profile = doc && objectProfile(doc);
   const hp = (token.actor?.system as { attributes?: { hp?: { value?: number } } } | undefined)?.attributes?.hp?.value;
-  if (!doc || !profile || typeof hp !== "number" || hp === profile.hp.value) return;
+  if (!doc || !profile || typeof hp !== "number" || hp === standInHp(profile)) return;
   if (doc.parent && !doc.parent.getEmbeddedCollection(doc.documentName).has(doc.id!)) return;
-  await (profileHolder(doc) as unknown as { update(changes: object): Promise<unknown> }).update({ [partPath("object", "hp.value")]: Math.max(0, hp) });
+  if (Math.max(0, hp) !== profile.hp.value)
+    await (profileHolder(doc) as unknown as { update(changes: object): Promise<unknown> }).update({ [partPath("object", "hp.value")]: Math.max(0, hp) });
   if (hp <= 0) {
     const actor = token.actor;
     await token.delete();
