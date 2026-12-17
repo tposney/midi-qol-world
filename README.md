@@ -24,7 +24,12 @@ attackable objects and the Midi QOL settings parts for objects are off too.
 
 ## Installing
 
-Install by the manifest of its release on [GitHub](https://github.com/tposney/midi-qol-world/releases).
+In Foundry, *Install Module* and paste the manifest URL:
+
+    https://github.com/tposney/midi-qol-world/releases/download/latest-next-beta/module.json
+
+It is published on the same beta line as midi-qol 14.20 (`latest-next-beta`): Foundry offers its later releases to
+those who installed from this URL.
 
 ## How interactions work
 
@@ -412,6 +417,15 @@ MidiQOL.services.register("midi-qol-world.loot", "my-module.loot", {
 *Loot with* setting or by priority. The module's own api is at `game.modules.get("midi-qol-world").api`: lock holders
 (`locks.register`), object defaults (`objects.registerDefaults`), world targets (`targets.world`), object rules
 (`behaviour`), and more. See [docs/Architecture-2026-12-11.md](docs/Architecture-2026-12-11.md).
+
+
+## Releasing
+
+As midi-qol: raise `version` in `package.json` (and `module.json`'s), add the changelog entry, then
+`npm run release` (writes `package/module.json` and `package/midi-qol-world-v<version>.zip`), commit `package/`, and
+`npm run tag`. The tag starts `.github/workflows/release.yml`: the GitHub release for the version and the
+`latest-next-beta` manifest. A line that isn't a beta is also published to foundryvtt.com (the `foundry`
+environment's `FOUNDRY_API_TOKEN`).
 
 ## Licence
 

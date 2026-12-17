@@ -60,12 +60,18 @@
     "styles/world.css"
   ],
   "socket": true,
-  "license": "LICENSE",
   "languages": [
     {
       "lang": "en",
       "name": "English",
       "path": "lang/en.json"
     }
-  ]
+  ],
+  "url": "https://github.com/tposney/midi-qol-world",
+  "bugs": "https://github.com/tposney/midi-qol-world/issues",
+  "readme": "https://github.com/tposney/midi-qol-world/blob/master/README.md",
+  "changelog": "https://github.com/tposney/midi-qol-world/blob/master/CHANGELOG.md",
+  "license": "LICENSE",
+  "manifest": "https://github.com/tposney/midi-qol-world/releases/download/latest-next-beta/module.json",
+  "download": "https://github.com/tposney/midi-qol-world/releases/download/v{{version}}/midi-qol-world-v{{version}}.zip"
 }
