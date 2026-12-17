@@ -8,16 +8,23 @@ Every interaction is one of midi's. Midi decides where it is offered, how far it
 its target, and what it costs in combat. The module uses midi's public API only (`MidiQOL.interactions`,
 `MidiQOL.services`, `MidiQOL.entries`, `MidiQOL.items`), so it also shows what another module can do.
 
-Developers: see [docs/Architecture-2026-12-11.md](docs/Architecture-2026-12-11.md).
+Documentation: the [Midi QOL wiki](https://github.com/tposney/midi-qol/wiki):
+[Companion modules](https://github.com/tposney/midi-qol/wiki/midi-next-Companion-Modules), and objects' rules and actions in [Rules](https://github.com/tposney/midi-qol/wiki/midi-next-Rules) and
+the [Action reference](https://github.com/tposney/midi-qol/wiki/midi-next-Action-Reference#5-midi-qol-worlds-object-actions-7). Developers: see [docs/Architecture-2026-12-11.md](docs/Architecture-2026-12-11.md).
 
 ## Requirements
 
 - Foundry VTT 14, D&D 5e 6.1.0 or later.
 - Midi QOL 14.20.0 or later (midi-next), socketlib, lib-wrapper.
 - Recommended: Item Piles (with its D&D 5e support module). See [With and without Item Piles](#with-and-without-item-piles).
+- Optional: Midi QOL Editor, to edit an object's rules in its item view.
 
 Most of the module follows midi's interactions switch: with midi's interactions off, world targets, canvas controls,
 attackable objects and the Midi QOL settings parts for objects are off too.
+
+## Installing
+
+Install by the manifest of its release on [GitHub](https://github.com/tposney/midi-qol-world/releases).
 
 ## How interactions work
 
@@ -179,8 +186,9 @@ targets it too; off, only uses whose target includes objects do. The module adds
 (an unlinked token of the actor *Midi-QOL: object stand-in*) carrying the object's AC, hit points, damage threshold,
 damage reduction, immunities (poison and psychic when none are chosen), resistances and vulnerabilities, so midi's and
 dnd5e's attack and damage rules work unchanged. Damage is written back to the object. At 0 HP the object breaks (broken
-open, unlocked, destroyed or nothing) and the stand-in is removed. A stand-in stays while some user has its object as
-world target.
+open, unlocked, destroyed or nothing) and the stand-in is removed. Broken open opens a spiked door too. An object left
+standing at 0 HP (unlocked, or shut again) breaks again when it is next damaged. A stand-in stays while some user has
+its object as world target.
 
 ### Objects with rules (levers, notes, regions)
 
@@ -314,13 +322,13 @@ checkbox; turning a part off clears its data when saved. Only the GM sees these 
 | Trap | as Lock | DC Find, Disarm; Resets; Effect (drop an item: a feature with a save, damage or attack activity; none: a message only; an effect with an area, such as an emanation, is placed centred on the door or chest for a few seconds and catches every creature in it); Goes off when (Opened / Opened or tampered with); Level band (Automatic or Levels 1–4, 5–10, 11–16, 17–20); GM notes. Status: found by N sides, disarmed (Reset). |
 | Breakable | walls, tiles, container items (a ground container's tile saves to its item) | Material (Cloth, paper, rope AC 11; Crystal, glass, ice 13; Wood, bone 15; Stone 17; Iron, steel 19; Mithral 21; Adamantine 23; or Custom AC and hit points); Size (Tiny/Small/Medium/Large, fragile or resilient: 2–27 HP); under *More*: damage Threshold and Reduction, Reduced damage types (All or chosen), Immunities (none: poison and psychic), Resistances, Vulnerabilities, At 0 hit points (Broken open / Unlocked / Destroyed / Nothing). Status: Damaged x/y HP (Repair). |
 | Behaviour | walls, tiles, regions, lights, sounds, drawings, notes | A ready-made behaviour to add (*Add to its rules*); States (comma list) and Current state (not on doors); the rules' limits used on this object (Reset). |
-| Rules (midi's) | the same | The object's rules in midi's entries form. |
+| Rules (midi's) | the same | The object's rules in midi's entries form (with Midi QOL Editor active, in its item view). |
 
 ### Behaviour
 
 Ready-made rules, named for what they do. They can be combined; after one is added, the rules editor opens to fill in
-what it can't know (which door, which lights, the texts). They are also offered as recipes in midi's entry editor for
-objects.
+what it can't know (which door, which lights, the texts). With Midi QOL Editor they are also offered as rule templates
+(*Add from a rule template*) for an object's rules.
 
 | Behaviour | For | What it adds |
 |---|---|---|
@@ -404,3 +412,7 @@ MidiQOL.services.register("midi-qol-world.loot", "my-module.loot", {
 *Loot with* setting or by priority. The module's own api is at `game.modules.get("midi-qol-world").api`: lock holders
 (`locks.register`), object defaults (`objects.registerDefaults`), world targets (`targets.world`), object rules
 (`behaviour`), and more. See [docs/Architecture-2026-12-11.md](docs/Architecture-2026-12-11.md).
+
+## Licence
+
+MIT: see [LICENSE](LICENSE).

@@ -1,6 +1,6 @@
 {
   "name": "midi-qol-world",
-  "version": "0.1.0",
+  "version": "14.20.0",
   "description": "World interactions for Midi QOL",
   "type": "module",
   "private": true,

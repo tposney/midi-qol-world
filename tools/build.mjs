@@ -9,6 +9,7 @@ mkdirSync("dist", { recursive: true });
 await build({ ...options, entryPoints: ["src/midi-qol-world.ts"], outfile: "dist/midi-qol-world.js" });
 for (const dir of ["styles", "lang", "templates"]) if (existsSync(`module/${dir}`)) cpSync(`module/${dir}`, `dist/${dir}`, { recursive: true });
 cpSync("module/module.json", "dist/module.json");
+cpSync("LICENSE", "dist/LICENSE");
 rmSync(`${TESTS}/scripts`, { recursive: true, force: true });
 await build({ ...options, entryPoints: [`${TESTS}/src/main.ts`], outfile: `${TESTS}/scripts/main.js` });
 console.log("dist/ built");
