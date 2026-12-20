@@ -238,9 +238,16 @@ with *Drop a shield as a free object interaction (house rule)*, the object inter
 ### Sending items
 
 With *Send items to other characters* on, a physical item's right-click menu on its owner's sheet has **Send to…**: a
-window chooses another player character (a character a non-GM user owns) and how many. The GM's client moves it: a
-container with its contents, some or all of a stack, added to a matching loose stack the recipient has. The sender's
-user, both characters' players and the GM are told by whisper. Needs a GM connected.
+window chooses the recipient and how many. The recipients are your other characters (for a GM, characters a player
+owns) and every member of the party (dnd5e's primary party) and of any group the sender is in, NPCs such as a mule or
+a hireling too. The GM's client moves
+it: a container with its contents, some or all of a stack, added to a matching loose stack the recipient has. The
+sender's user, both characters' players and the GM are told by whisper. Needs a GM connected.
+
+With *Dragging items between creatures moves them* on (a setting each player chooses; on by default), dragging an
+inventory item from one creature's sheet onto another's moves it, as dnd5e does when you hold Shift: it is created on
+the second creature (a container with its contents), then removed from the first. Ctrl or Alt (dnd5e's copy keys)
+still copies. Only from a creature you own; spells and features are still copied.
 
 ## Levels: a token's level follows its elevation
 
@@ -309,6 +316,7 @@ All are world settings, in the module's settings.
 | Chest damage threshold | 5 | A hit dealing less does no damage to such a container. 0: none. |
 | Drop a shield as a free object interaction (house rule) | off | Drop shield costs the object interaction instead of the Utilize action. |
 | Send items to other characters | on | Adds *Send to…* to a physical item's right-click menu on its owner's sheet. |
+| Dragging items between creatures moves them (each player's) | on | Dragging an inventory item from one creature's sheet to another's moves it instead of copying it (Ctrl/Alt copies). |
 | Offer a level change when a token's elevation leaves its level | on | A token that ends a move outside its level's elevations, at a height another level covers, is offered that level (see Levels). |
 
 ## Object settings (GM)

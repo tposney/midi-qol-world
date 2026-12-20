@@ -34,6 +34,7 @@ Build and checks: `npm run build` (typecheck + bundle + test module), `npm run t
 | `src/carried.ts` | Carried container lock holder; locked-container guards |
 | `src/drop.ts` | midi's `itemDrop` provider, `dropPoint`, the `dropItem` GM action |
 | `src/send.ts` | Send to… (item context menu) |
+| `src/dragMove.ts` | Dragging an item between creatures' sheets moves it (dnd5e's default drop behaviour) |
 | `src/interactions/record.ts` | The object record: `RECORD`, `partPath`, `partOf`, `inParts`, `accessOf` |
 | `src/interactions/locks.ts` | The lock and trap model shared by every holder |
 | `src/interactions/doors.ts` | Doors as a lock holder; door hooks; door defaults |
@@ -186,7 +187,12 @@ Interaction `midi-qol-world.dropShield`, target `self`, a variant per equipped s
 `dnd5e.getItemContextOptions` adds *Send to…* for an owned physical actor item outside a compendium, when *sendItems*
 is on. `sendItem(item, to?, count?)` asks for recipient and count without them. GM action `sendItem` moves the item
 (added to a matching loose stack by type, name and identifier; a split copy; or `moveItems`) and whispers the result.
-`recipients(from)`: characters owned by a non-GM user, other than `from`.
+`recipients(from, user = game.user)`: characters the user owns (a GM: those a non-GM user owns), and every member
+(any type but a group) of dnd5e's primary party and of any group `from` is a member of; never `from`.
+
+`dragMove.ts` wraps `BaseActorSheet#_defaultDropBehavior`: with the user setting *dragMovesItems*, dnd5e's `copy`
+becomes `move` for a physical item the user owns on another actor (not in a compendium, a type the sheet takes), so
+dnd5e's own move runs (create with contents, then delete with `deleteContents`). dnd5e's keys still decide when held.
 
 ### Locks and traps (`interactions/locks.ts`)
 
@@ -394,7 +400,7 @@ GM is connected); `requester(this)` is the sending user (socketlib's `socketdata
 | `objectStandIn` | `objects.ts` | Finds or makes the stand-in | the placeable has an object profile |
 | `objectAction` | `behaviour.ts` | Applies an object rule action | scene placeable; the action is stored on it (`logic.actionStored`); requester used for reveal whispers |
 | `pickpocket` | `pickpocket.ts` | Resolves a pickpocket attempt | requester owns the thief; same scene; within the interaction's configured range (`MidiQOL.interactions.reach.rule`, else 5 ft) |
-| `sendItem` | `send.ts` | Moves an item to another character | requester owns the item; recipient a player character; 1 ≤ count ≤ quantity |
+| `sendItem` | `send.ts` | Moves an item to another character | requester owns the item; recipient in `recipients(from, requester)`; 1 ≤ count ≤ quantity |
 
 ## Hooks
 
@@ -440,11 +446,11 @@ Set at the end of setup; typed as `WorldApi` in `types.d.ts`.
 
 ## Settings
 
-Registered in `settings.ts`, all `scope: "world"`, `config: true`: `loot` (true), `lootProvider` (`auto` /
+Registered in `settings.ts`, `scope: "world"` unless noted, `config: true`: `loot` (true), `lootProvider` (`auto` /
 `midi-qol-world.itemPiles` / `midi-qol-world.own`), `defaultForceDC` (15), `defaultLockDC` (15), `doorHP` (15),
 `doorThreshold` (5), `containerHP` (15), `containerThreshold` (5), `doorAtZero` (`destroy` / `unlock`), `doors` (true),
 `doorControls` (true), `attackObjects` (true), `oneAttempt` (false), `jamLocks` (false), `shieldDropFree` (false),
-`sendItems` (true). Read through `constants.setting()`. Names and hints are in `module/lang/en.json`; the README has
+`sendItems` (true); `dragMovesItems` (true) is `scope: "user"`. Read through `constants.setting()`. Names and hints are in `module/lang/en.json`; the README has
 the table.
 
 ## Item Piles

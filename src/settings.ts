@@ -32,4 +32,9 @@ export function registerSettings() {
       scope: "world", config: true, type: Boolean, default: initial
     });
   }
+  // How the player likes to drag: their own choice
+  game.settings.register(MODULE_ID, "dragMovesItems", {
+    name: `${MODULE_ID}.Settings.dragMovesItems.name`, hint: `${MODULE_ID}.Settings.dragMovesItems.hint`,
+    scope: "user", config: true, type: Boolean, default: true
+  });
 }

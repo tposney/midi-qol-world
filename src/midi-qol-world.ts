@@ -18,6 +18,7 @@ import { registerItemDrop } from "./drop.js";
 import { registerPickpocket } from "./interactions/pickpocket.js";
 import { registerCarried } from "./carried.js";
 import { recipients, registerSend, sendItem } from "./send.js";
+import { registerDragMove } from "./dragMove.js";
 import { registerTraps, trapActor, trapAnimationFlags } from "./interactions/traps.js";
 import { partPath, RECORD } from "./interactions/record.js";
 import { setupSocket } from "./socket.js";
@@ -65,6 +66,7 @@ Hooks.once("setup", () => {
   registerPickpocket();
   registerCarried();
   registerSend();
+  registerDragMove();
   registerLevelFollow();
   game.modules.get(MODULE_ID)!.api = {
     locks: locksApi, traps: { actor: trapActor, animationFlags: trapAnimationFlags }, behaviour: { ...behaviourApi, behaviours: OBJECT_BEHAVIOURS, add: addBehaviour }, objects: objectsApi, targets: { world: worldTargetApi },
