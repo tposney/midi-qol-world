@@ -76,7 +76,7 @@ export function registerSendTests(quench: any) {
             assert.notInclude(player, friend, "never the sender");
             assert.notInclude(player, member, "not a group the sender isn't in");
             assert.notInclude(player, hireling, "nor its NPC");
-            await group.update({ "system.members": [{ actor: friend.id }, { actor: member.id }] });
+            await group.update({ "system.members": [{ actor: friend.id }, { actor: member.id }, { actor: hireling.id }] });
             assert.includeMembers(send().recipients(friend, player2()), [member, hireling], "the sender's group's members, its NPC too");
           } finally {
             await Actor.deleteDocuments([...made.map(a => a.id), group.id]);
