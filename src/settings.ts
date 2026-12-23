@@ -26,12 +26,16 @@ export function registerSettings() {
     scope: "world", config: true, type: String, default: "destroy",
     choices: { destroy: `${MODULE_ID}.Settings.doorAtZero.destroy`, unlock: `${MODULE_ID}.Settings.doorAtZero.unlock` }
   });
-  for (const [key, initial] of [["doors", true], ["doorControls", true], ["attackObjects", true], ["oneAttempt", false], ["jamLocks", false], ["shieldDropFree", false], ["sendItems", true], ["levelFollowsElevation", true]] as const) {
+  for (const [key, initial] of [["doors", true], ["doorControls", true], ["attackObjects", true], ["oneAttempt", false], ["jamLocks", false], ["shieldDropFree", false], ["sendItems", true], ["levelFollowsElevation", true], ["groupEncumbrance", true], ["ammoRecovery", true], ["ammoRecoveryMessage", true]] as const) {
     game.settings.register(MODULE_ID, key, {
       name: `${MODULE_ID}.Settings.${key}.name`, hint: `${MODULE_ID}.Settings.${key}.hint`,
       scope: "world", config: true, type: Boolean, default: initial
     });
   }
+  game.settings.register(MODULE_ID, "ammoRecoveryShare", {
+    name: `${MODULE_ID}.Settings.ammoRecoveryShare.name`, hint: `${MODULE_ID}.Settings.ammoRecoveryShare.hint`,
+    scope: "world", config: true, type: Number, default: 0.5, range: { min: 0, max: 1, step: 0.05 }
+  });
   // How the player likes to drag: their own choice
   game.settings.register(MODULE_ID, "dragMovesItems", {
     name: `${MODULE_ID}.Settings.dragMovesItems.name`, hint: `${MODULE_ID}.Settings.dragMovesItems.hint`,

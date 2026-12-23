@@ -17,6 +17,8 @@ import { registerShieldDrop } from "./interactions/shield.js";
 import { registerItemDrop } from "./drop.js";
 import { registerPickpocket } from "./interactions/pickpocket.js";
 import { registerCarried } from "./carried.js";
+import { groupEncumbrance, registerGroupEncumbrance, registerGroupLoadCards } from "./groupEncumbrance.js";
+import { registerAmmoProperty, registerAmmoRecovery } from "./ammoRecovery.js";
 import { recipients, registerSend, sendItem } from "./send.js";
 import { registerDragMove } from "./dragMove.js";
 import { registerTraps, trapActor, trapAnimationFlags } from "./interactions/traps.js";
@@ -40,6 +42,9 @@ Hooks.once("init", () => {
   registerObjectHome();
   setupSocket();
   registerWorldTargetKeybinding();
+  registerGroupEncumbrance();
+  registerGroupLoadCards();
+  registerAmmoProperty();
 });
 // midi fires this at its init with its service registry; setup covers a load order where midi's init came first
 Hooks.once("midi-qol.registerServices", define);
@@ -68,10 +73,11 @@ Hooks.once("setup", () => {
   registerSend();
   registerDragMove();
   registerLevelFollow();
+  registerAmmoRecovery();
   game.modules.get(MODULE_ID)!.api = {
     locks: locksApi, traps: { actor: trapActor, animationFlags: trapAnimationFlags }, behaviour: { ...behaviourApi, behaviours: OBJECT_BEHAVIOURS, add: addBehaviour }, objects: objectsApi, targets: { world: worldTargetApi },
     use: (ref: unknown, options?: { ask?: boolean }) => useObject(ref, undefined, options),
-    controls: { draw: drawObjectControls, list: objectControls }, record: { RECORD, partPath }, send: { item: sendItem, recipients },
+    controls: { draw: drawObjectControls, list: objectControls }, record: { RECORD, partPath }, send: { item: sendItem, recipients }, groupEncumbrance,
     logic, loot: { service: () => MidiQOL.services.get<LootProvider>(LOOT_SERVICE), lootOf, take }, itemPiles: { isPile, onPreClickPile }, ground: { drop, onDropCanvasData, groundItem, isGround, CONTAINER_LOCK }
   };
 });

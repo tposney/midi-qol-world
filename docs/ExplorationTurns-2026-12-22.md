@@ -70,7 +70,8 @@ token, defaulting to the party's, since dungeon turns split the party.
 **The engine question.** midi's `movementState` returns nothing outside combat (`services/economy/movement.ts:51`):
 spent movement is core's movement history, kept only while a combat runs. For World to reuse midi's budget, ruler and
 enforcement, midi needs one extension point: an out-of-combat movement provider (spent and allowed for a token), which
-World registers while an exploration turn runs. Size: a provider slot in `movement.ts`, `movementState` asking it
+World registers while an exploration turn runs. (Built 2026-12-22 as the `movement` service in midi's services
+framework: stage 1.) Size: a provider slot in `movement.ts`, `movementState` asking it
 when there is no combat, and the enforcement/ruler paths already going through `movementState`; tens of lines in midi,
 plus World's provider. The alternative, with no midi change, is World keeping EB's own clamp and ruler label (EB's
 `movement.mjs`, `ruler.mjs`, `logic.mjs` `clampPath`: ~300 lines ported), which duplicates midi's. This is an engine
@@ -153,20 +154,27 @@ any EB DCs and spiked state to World's lock data.
 
 ## Implementation
 
-### Stage 1: midi, the out-of-combat movement provider (if decision 1 is yes)
+### Stage 1: midi, the movement service (decided 2026-12-22: a service in midi's framework)
 
-`services/economy/movement.ts`, `services/economy/api.ts`, `globals`/`@midi-qol/types`:
+The movement budget is a service in midi's services framework (`api/services.ts`), as forced movement, reach and the
+rest are; no separate registration API.
 
-- [ ] `MovementProvider` type: `{ id, state(token): { spent, allowed, speed, action, units } | undefined, record?(token, move): void }`.
-  `state` returning undefined means "not mine": midi's own rules apply.
-- [ ] `registerMovementProvider(provider)` / unregister, on `MidiQOL.economy.movement` (keep `movement(ref)` callable
-  as today: make it a function with properties, or add `movementProvider: { register }` beside it).
-- [ ] `movementState`: with no combat for the token, ask the providers in order; the first answer is the state
-  (`dashes: 0`, `remaining = max(0, allowed − spent)`).
-- [ ] `checkMovement`: take `allowed` from the state when a provider answered (not `movementBudget(0, speed, dashes)`),
-  and `spent` from the state (no `move.history` outside combat).
-- [ ] After a move that passed the check, call the provider's `record` (World records spent movement itself; core
-  keeps no history outside combat). The undo method stays free; World refunds from its own record.
+- [x] `movement` (single) service, `services/economy/movement.ts`: `MovementProvider.state(token, action, extras)`
+  returns the `MovementState` (`spent`, `speed`, `dashes`, `allowed`, `remaining`, `action`, `units`, and `history`:
+  spent is core's movement history, so a planned move's own history cost counts), or undefined where nothing limits
+  the token. midi registers its combat turn as the provider (`midiMovement`: none outside the token's combat).
+- [x] Extra movement is the economy's, not the provider's: midi reads the Dashes taken from the turn window's counter
+  (whatever paid for them: an action, Cunning Action's or Step of the Wind's bonus action; the Dashing status set by
+  hand counts as one) and passes them as `extras`; the provider decides what they add (midi's: the speed again per
+  Dash). The ledger works outside combat (a window effect, ended when time passes), so a Dash taken in an
+  exploration turn reaches World's provider the same way.
+- [x] `movementState(ref, action?)` (`MidiQOL.economy.movement`) and `checkMovement` read through the service;
+  `checkMovement` takes `allowed` from the state and `spent` from it unless it is history-based.
+- [x] Test 160.8: a provider wrapping midi's gives a budget outside combat; the check passes within it and refuses past
+  it; a Dash taken reaches it. Batches 160, 161, 162, 164, 168, 171 pass (50, 1 pending as before).
+- [ ] World (stage 3): `MidiQOL.services.wrap("movement", "midi-qol-world.exploration", next => ({ state: (t, a, x) =>
+  next?.state(t, a, x) ?? explorationState(t, a, x) }))`, recording spent movement itself after each move
+  (`moveToken`; core keeps no history outside combat) and refunding on undo from its own record.
 - [ ] Opportunity attacks and grapple drag need no change (combat only).
 - [ ] *Optional, general*: "stop at the line" as a third value of Enforce movement, in combat and out, built on the
   opportunity attacks' refuse-and-remake: find where the complete path (`getCompleteMovementPath`) passes the budget
@@ -176,10 +184,6 @@ any EB DCs and spiked state to World's lock data.
   budget handler must come first (a `preMoveToken` handler returning false stops the later ones), or two handlers
   would each remake the same move. ~60–80 lines with the shared part.
 - [ ] *Optional*: a movement-left label on the ruler (EB `ruler.mjs`, ~50 lines); midi has none (checked by search only).
-- [ ] Tests (tests-next, the movement batch): a provider registered by the test gives the budget outside combat; a
-  move past it is refused under Enforce; GM and forced moves stay free; with the provider answering undefined, midi
-  reports no budget as today.
-- [ ] Types package: the provider type and the registration.
 
 ### Stage 2: World, the exploration turn
 
@@ -224,9 +228,15 @@ New `src/exploration/` (World's first folder for a part not about objects):
   are removed when the turn ends for combat and put back after, or the pace is kept in the state and the effect is
   applied only while the turn runs; the second is proposed).
 - [ ] Pace factor: Fast 3/4, Normal 1, Slow 3/2 of the time per foot (from 400/300/200 ft per minute).
-- [ ] `movement.ts`: the provider (stage 1): `state(token)` = spent from the entry, allowed = movement left for the
-  token's speed (midi's `speedFor`, so conditions and movement types are dnd5e's) at its pace; `record` adds the move's
-  cost and its time to the entry. Without stage 1: port EB's `movement.mjs` `preMoveToken` clamp and `ruler.mjs`.
+- [ ] `movement.ts`: World's wrapper of midi's `movement` service (stage 1). The turn's budget is time: a
+  `moveToken` handler charges each move the time it took at the pace in force then (cost × the pace factor) and adds
+  its distance to the entry; `state(token, action, extras)` = spent from the entry, allowed = spent + time left × the
+  current pace's rate for the token's speed (midi's `speedFor`, so conditions and movement types are dnd5e's). A pace
+  changed partway through the turn changes only the rest of it.
+- [ ] Dash: the rules define it per turn of combat (extra movement equal to your Speed for the current turn) and tie
+  it to no travel pace, so the exploration provider ignores `extras.dashes` (decided 2026-12-22). A house-rule setting
+  `explorationDashAddsSpeed` (off) adds the speed's worth of distance per Dash, as in combat. EB's *dash* pace (half
+  the time, no penalties) was EB's own and is not carried over.
 - [ ] Undo: World's own `preMoveToken` / `moveToken` with `method: "undo"` pops the last recorded move and refunds it
   (EB `undoMovement`); setting `explorationUndoRefunds` (on).
 - [ ] GM moves free (midi's rule); a setting to charge them is not carried over.
@@ -301,7 +311,7 @@ World's Quench module `dev/midi-qol-world-tests`, new batch 10 `quench.midi-qol-
 
 | Stage | Where | New lines (rough) | Server runs |
 |---|---|---|---|
-| 1 provider (+ optional stop-at-the-line, ruler label) | midi-next | ~60 (+ ~60–80, + ~50) | movement batch |
+| 1 movement service (+ optional stop-at-the-line, ruler label) | midi-next | done, ~60 (+ ~60–80, + ~50) | movement batches |
 | 2 turn | World | ~400 | — |
 | 3 pace and movement | World | ~200 (+ ~300 without stage 1) | — |
 | 4 time for actions | World (+ maybe a midi hook) | ~120 | — |
@@ -311,7 +321,8 @@ World's Quench module `dev/midi-qol-world-tests`, new batch 10 `quench.midi-qol-
 
 ## Decisions
 
-1. **The movement provider in midi** (engine change) or World's own clamp and ruler label.
+1. ~~**The movement provider in midi** (engine change) or World's own clamp and ruler label.~~ Decided 2026-12-22: a
+   `movement` service in midi's services framework (built, stage 1).
 2. **Pace per token or per party.**
 3. **Overland travel** (Forage, Navigate, journey stages with the Travel Terrain DCs and exhaustion past 8 hours): a
    later World mode, or not at all. Ember worlds travel by Ember's hex map.

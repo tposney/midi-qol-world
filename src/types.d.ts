@@ -56,6 +56,7 @@ export interface WorldApi {
   record: { RECORD: string; partPath: typeof import("./interactions/record.js").partPath };
   /** Sending an item to another player character (send.ts) */
   send: { item: typeof import("./send.js").sendItem; recipients: typeof import("./send.js").recipients };
+  groupEncumbrance: typeof import("./groupEncumbrance.js").groupEncumbrance;
 }
 
 declare module "fvtt-types/configuration" {
@@ -95,6 +96,10 @@ declare module "fvtt-types/configuration" {
     "midi-qol-world.sendItems": boolean;
     "midi-qol-world.dragMovesItems": boolean;
     "midi-qol-world.levelFollowsElevation": boolean;
+    "midi-qol-world.groupEncumbrance": boolean;
+    "midi-qol-world.ammoRecovery": boolean;
+    "midi-qol-world.ammoRecoveryShare": number;
+    "midi-qol-world.ammoRecoveryMessage": boolean;
   }
   interface ModuleConfig {
     "midi-qol-world": { api: WorldApi };

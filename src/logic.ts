@@ -118,3 +118,67 @@ export function levelsForElevation(levels: LevelRange[], own: string, elevation:
   if (!current || levelHolds(current, elevation)) return [];
   return levels.filter(level => level.id !== own && levelHolds(level, elevation)).map(level => level.id);
 }
+
+/** What a creature carries and can carry, in one unit (dnd5e's `attributes.encumbrance`, its thresholds) */
+export interface Load { value: number; thresholds: { encumbered: number; heavilyEncumbered: number; maximum: number } }
+
+/**
+ * A group's load: what its members carry plus its own inventory, against the sum of what each member can carry
+ * (each threshold summed). Shaped as dnd5e's encumbrance (value, max, pct, stops) so its meter template shows it.
+ */
+export function groupLoad(members: readonly Load[], own: number) {
+  const sum = (pick: (load: Load) => number) => members.reduce((total, load) => total + (Number.isFinite(pick(load)) ? pick(load) : 0), 0);
+  const round = (n: number) => Math.round(n * 10) / 10;
+  const thresholds = {
+    encumbered: round(sum(l => l.thresholds.encumbered)),
+    heavilyEncumbered: round(sum(l => l.thresholds.heavilyEncumbered)),
+    maximum: round(sum(l => l.thresholds.maximum))
+  };
+  const value = round(sum(l => l.value) + own);
+  const max = thresholds.maximum;
+  const pct = (n: number) => max > 0 ? Math.min(100, Math.max(0, (n * 100) / max)) : 0;
+  return {
+    value, max, thresholds,
+    pct: pct(value),
+    stops: { encumbered: pct(thresholds.encumbered), heavilyEncumbered: pct(thresholds.heavilyEncumbered) },
+    encumbered: value > thresholds.encumbered
+  };
+}
+
+/** How a fight's shots of one ammunition item ended: pieces as they were, pieces that lost their magic, pieces destroyed */
+export interface AmmoUsed { kept: number; spent: number; destroyed: number }
+/**
+ * What a use's pieces of ammunition became
+ * @param used pieces fired
+ * @param hits targets hit (one piece each, at most `used`)
+ * @param usedMagic hits where the piece used its magic (its magical bonus, or an activity of its own ran)
+ * @param magic whether the ammunition is magical
+ * @param oneOff destroyed by a hit (the One-Off property)
+ */
+export function ammoOutcome(used: number, hits: number, usedMagic: number, magic: boolean, oneOff: boolean): AmmoUsed {
+  const hit = Math.min(Math.max(hits, 0), used);
+  if (oneOff) return { kept: used - hit, spent: 0, destroyed: hit };
+  const spent = magic ? Math.min(hit, Math.max(usedMagic, 0)) : 0;
+  return { kept: used - spent, spent, destroyed: 0 };
+}
+
+export function addAmmoUsed(a: AmmoUsed | undefined, b: AmmoUsed): AmmoUsed {
+  return { kept: (a?.kept ?? 0) + b.kept, spent: (a?.spent ?? 0) + b.spent, destroyed: (a?.destroyed ?? 0) + b.destroyed };
+}
+
+/**
+ * What is found after the fight: `share` of the pieces used (rounded down), drawn at random from those that can be
+ * found. Destroyed pieces are among the lost first.
+ * @param random a number in [0, 1)
+ * @returns pieces found as they were, and pieces found that lost their magic (plain ammunition now)
+ */
+export function ammoRecovered(used: AmmoUsed, share: number, random: () => number = Math.random): { kept: number; spent: number } {
+  let { kept, spent } = used;
+  const total = kept + spent + used.destroyed;
+  let found = Math.min(Math.floor(total * Math.min(Math.max(share, 0), 1) + 1e-9), kept + spent);
+  const out = { kept: 0, spent: 0 };
+  for (; found > 0; found--) {
+    if (Math.floor(random() * (kept + spent)) < kept) { kept--; out.kept++; } else { spent--; out.spent++; }
+  }
+  return out;
+}
