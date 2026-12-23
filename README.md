@@ -2,7 +2,7 @@
 
 World interactions for [Midi QOL](https://github.com/tposney/midi-qol) (midi-next) and D&D 5e: looting, items on the
 ground, containers, doors, locks, traps, attackable objects, objects with rules (levers, notes, floor traps), hidden
-things, pickpocketing and sending items to other characters.
+things, pickpocketing and sending items to other characters. It also gives ammunition back after a fight.
 
 Every interaction is one of midi's. Midi decides where it is offered, how far it reaches, whether the creature must see
 its target, and what it costs in combat. The module uses midi's public API only (`MidiQOL.interactions`,
@@ -301,6 +301,41 @@ inventory item from one creature's sheet onto another's moves it, as dnd5e does 
 the second creature (a container with its contents), then removed from the first. Ctrl or Alt (dnd5e's copy keys)
 still copies. Only from a creature you own; spells and features are still copied.
 
+## Ammunition recovered after a fight
+
+With *Recover ammunition after a fight* on, a creature gets back part of the ammunition it fired in a combat when the
+combat ends (2024 rules: half of what was used, rounded down). It is not an interaction: nothing has to be done.
+
+**What is counted.** The pieces a creature's attacks spend while it is in a started combat, per ammunition item (midi's
+count for each use, so an attack that spends one piece per target counts each). Shots outside a combat are not counted.
+Each piece is counted by what became of it:
+
+| The piece | Comes back as |
+|---|---|
+| Plain ammunition, hit or miss | itself |
+| Magic ammunition that missed | itself, still magical |
+| Magic ammunition that hit without using its magic (*Ammunition of Slaying* against a creature it isn't meant for) | itself, still magical |
+| Magic ammunition that hit and used its magic: it has a magical bonus, or an activity of its own ran on a target it hit | plain ammunition of its kind (dnd5e's Arrows, Bolts, Needles, Bullets) |
+| Ammunition with the **One-Off** property that hit | nothing: it is destroyed |
+
+**One-Off** is an ammunition property the module adds (beside *Returning* on the item's sheet), for ammunition whose
+text says a hit destroys it. *Returning* ammunition is never spent, so it is never counted.
+
+**When it comes back.** When the combat is deleted (*End Combat*), the active GM's client gives each of its combatants
+its share:
+
+- The share (*Ammunition recovered*, half by default) of the pieces fired, rounded down, picked at random from the
+  pieces that can be found. Destroyed pieces are among the lost ones first.
+- Pieces go back onto the stack they came from. A stack that was used up and deleted (*Destroy on Empty*) is made
+  again. Plain ammunition from magic pieces is added to the creature's stack of that kind, or a new stack is made, in
+  the container the magic pieces were in.
+- A defeated NPC (dead, or at 0 hit points) gets nothing back, so its spent ammunition isn't on its body to loot.
+- With no GM connected when the combat ends, the count is kept, and comes back when a later combat the creature is in
+  ends.
+- With *Say what ammunition was recovered* on, a chat message to the GM and the creature's owners lists what was found.
+
+dnd5e-scriptlets has its own ammunition tracker: turn it off, or ammunition comes back twice.
+
 ## Levels: a token's level follows its elevation
 
 On a scene with levels, Foundry changes a token's level only in a Change Level region or from the GM's token HUD: a
@@ -372,6 +407,9 @@ All are world settings, in the module's settings.
 | Chest damage threshold | 5 | A hit dealing less does no damage to such a container. 0: none. |
 | Drop a shield as a free object interaction (house rule) | off | Drop shield costs the object interaction instead of the Utilize action. |
 | Send items to other characters | on | Adds *Send to…* to a physical item's right-click menu on its owner's sheet. |
+| Recover ammunition after a fight | on | Counts the ammunition each creature fires in a combat and gives part of it back when the combat is deleted. |
+| Ammunition recovered | 0.5 | The share of the ammunition fired that is found, rounded down (0 to 1). |
+| Say what ammunition was recovered | on | A chat message to the GM and the creature's owners listing what was found. |
 | Dragging items between creatures moves them (each player's) | on | Dragging an inventory item from one creature's sheet to another's moves it instead of copying it (Ctrl/Alt copies). |
 | Offer a level change when a token's elevation leaves its level | on | A token that ends a move outside its level's elevations, at a height another level covers, is offered that level (see Levels). |
 
@@ -439,7 +477,8 @@ doesn't hold isn't done and costs nothing. Rule limits are counted on the object
 - A locked carried container's sheet: a "{container} is locked." notice, with an *Interactions* button for players.
 - Wall, tile, region and other placeable configs, scene configs, container item sheets: midi's *Midi QOL Interactions*
   settings window gets this module's parts.
-- Item sheets: the **Key** property on loot, tools, consumables, equipment and containers.
+- Item sheets: the **Key** property on loot, tools, consumables, equipment and containers; the **One-Off** property on
+  ammunition.
 - Regions: the behaviour type *Run its rules (Midi QOL World)*.
 
 ## GM-only controls
