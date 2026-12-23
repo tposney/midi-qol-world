@@ -1,8 +1,8 @@
 import { LOOT_SERVICE, MODULE_ID } from "./constants.js";
 import * as logic from "./logic.js";
-import { defineLootService, registerLoot } from "./loot.js";
+import { defineLootService, lootTargets, registerLoot } from "./loot.js";
 import { CONTAINER_LOCK, drop, groundItem, isGround, onDropCanvasData, registerGround } from "./ground.js";
-import { lootOf, take } from "./providers/own.js";
+import { lootDestinations, lootOf, take } from "./providers/own.js";
 import { isPile, onPreClickPile } from "./providers/itemPiles.js";
 import { registerSettings } from "./settings.js";
 import { locksApi, registerLockHandlers } from "./interactions/locks.js";
@@ -78,6 +78,6 @@ Hooks.once("setup", () => {
     locks: locksApi, traps: { actor: trapActor, animationFlags: trapAnimationFlags }, behaviour: { ...behaviourApi, behaviours: OBJECT_BEHAVIOURS, add: addBehaviour }, objects: objectsApi, targets: { world: worldTargetApi },
     use: (ref: unknown, options?: { ask?: boolean }) => useObject(ref, undefined, options),
     controls: { draw: drawObjectControls, list: objectControls }, record: { RECORD, partPath }, send: { item: sendItem, recipients }, groupEncumbrance,
-    logic, loot: { service: () => MidiQOL.services.get<LootProvider>(LOOT_SERVICE), lootOf, take }, itemPiles: { isPile, onPreClickPile }, ground: { drop, onDropCanvasData, groundItem, isGround, CONTAINER_LOCK }
+    logic, loot: { service: () => MidiQOL.services.get<LootProvider>(LOOT_SERVICE), lootOf, take, targetsInReach: lootTargets, destinations: lootDestinations }, itemPiles: { isPile, onPreClickPile }, ground: { drop, onDropCanvasData, groundItem, isGround, CONTAINER_LOCK }
   };
 });

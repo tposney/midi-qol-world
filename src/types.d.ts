@@ -4,11 +4,13 @@ import "@midi-qol/types";
 
 export type Coins = Record<string, number>;
 /** A choice already made (macros, tests): "all" or item ids, "all" or amounts */
-export interface LootOptions { items?: string[] | "all"; currency?: Coins | "all" }
-export interface TakeChoice { itemIds: string[] | "all"; currency: Coins | "all" }
+/** `to`: the uuid of the actor that gets it (the looter, or a group it is in); none: the looter */
+export interface LootOptions { items?: string[] | "all"; currency?: Coins | "all"; to?: string }
+export interface TakeChoice { itemIds: string[] | "all"; currency: Coins | "all"; to?: string }
 export interface Taken { items: string[]; currency: Coins }
 export interface LootProvider {
-  loot(subject: TokenDocument.Implementation, target: TokenDocument.Implementation, options?: LootOptions): Promise<boolean> | boolean;
+  /** Loots the targets (one targeted, or every one in reach) for the subject: true when done, false when not */
+  loot(subject: TokenDocument.Implementation, targets: TokenDocument.Implementation[], options?: LootOptions): Promise<boolean> | boolean;
 }
 
 /** dnd5e's physical item data (the parts read here) */
@@ -27,6 +29,7 @@ export interface ItemClass5e {
 export interface ItemPilesAPI {
   isValidItemPile(token: unknown): boolean;
   turnTokensIntoItemPiles(tokens: TokenDocument.Implementation[], options?: object): Promise<unknown>;
+  revertTokensFromItemPiles(tokens: TokenDocument.Implementation[]): Promise<unknown>;
   renderItemPileInterface(pile: TokenDocument.Implementation, options?: object): Promise<unknown>;
 }
 
@@ -37,7 +40,7 @@ type WorldTarget = import("./interactions/worldTarget.js").WorldTarget;
 
 export interface WorldApi {
   logic: typeof import("./logic.js");
-  loot: { service: () => LootProvider | undefined; lootOf: typeof import("./providers/own.js").lootOf; take: typeof import("./providers/own.js").take };
+  loot: { service: () => LootProvider | undefined; lootOf: typeof import("./providers/own.js").lootOf; take: typeof import("./providers/own.js").take; targetsInReach: typeof import("./loot.js").lootTargets; destinations: typeof import("./providers/own.js").lootDestinations };
   itemPiles: { isPile: typeof import("./providers/itemPiles.js").isPile; onPreClickPile: typeof import("./providers/itemPiles.js").onPreClickPile };
   ground: {
     drop: typeof import("./ground.js").drop; onDropCanvasData: typeof import("./ground.js").onDropCanvasData;
@@ -79,6 +82,7 @@ declare module "fvtt-types/configuration" {
   }
   interface SettingConfig {
     "midi-qol-world.loot": boolean;
+    "midi-qol-world.lootInSight": boolean;
     "midi-qol-world.lootProvider": string;
     "midi-qol-world.doors": boolean;
     "midi-qol-world.doorControls": boolean;

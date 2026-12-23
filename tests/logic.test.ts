@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addAmmoUsed, ammoOutcome, ammoRecovered, currencyToTake, currencyUpdates, groupLoad, isDefeated, levelsForElevation, lootableItems } from "../src/logic.ts";
+import { addAmmoUsed, ammoOutcome, ammoRecovered, currencyToTake, currencyUpdates, groupLoad, isDefeated, isLootable, levelsForElevation, lootableItems } from "../src/logic.ts";
 
 test("lootable: physical items at the top level, not natural weapons or armour", () => {
   const items = [
@@ -69,6 +69,12 @@ test("group load: no members can carry nothing; an unlimited capacity counts as 
   assert.equal(empty.max, 0);
   assert.equal(empty.pct, 0);
   assert.equal(groupLoad([{ value: 5, thresholds: { encumbered: Infinity, heavilyEncumbered: Infinity, maximum: Infinity } }], 0).max, 0);
+});
+
+test("lootable creatures: the defeated and the unconscious", () => {
+  assert.equal(isLootable({ type: "character", statuses: ["unconscious"], hp: 5 }), true);
+  assert.equal(isLootable({ type: "npc", statuses: [], hp: 0 }), true);
+  assert.equal(isLootable({ type: "npc", statuses: [], hp: 3 }), false);
 });
 
 test("ammunition outcome: plain pieces are as they were; magic loses its magic on a hit that uses it", () => {

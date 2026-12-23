@@ -78,8 +78,8 @@ Out of combat nothing is spent.
 
 ### Defeated creatures and piles (Loot)
 
-A creature can loot a defeated creature (dnd5e's Dead status, or an NPC at 0 hit points; a character at 0 HP is dying,
-not loot) or an Item Piles pile.
+A creature can loot a defeated creature (dnd5e's Dead status, or an NPC at 0 hit points), an unconscious one (a
+character at 0 HP among them) or an Item Piles pile.
 
 - With Item Piles: the body becomes a pile the first time it is looted (kept when empty, shown as the creature), and
   Item Piles' window opens for the looter. A player's click on a pile goes through the Loot interaction, so reach,
@@ -87,6 +87,16 @@ not loot) or an Item Piles pile.
 - Without Item Piles: the module's window lists the body's physical items (top level; a container goes with its
   contents; natural weapons and armour stay) and its coins. The looter ticks what to take and how many coins. The GM's
   client moves them and a chat message says what was taken.
+
+With *Loot everything in sight* on, a creature is also offered *Loot in sight* on itself. It is the same looting with
+the targets chosen for the looter: every pile and every defeated or unconscious creature with something to take that
+Loot reaches (its range and sight: the Loot row of *Interaction reach* in this module's settings or on midi's
+Interactions tab; raise the range there to loot a room).
+Hidden tokens are left out. The module's window then has a part for each of them; Item Piles opens its window for each.
+In combat the whole of it takes the action.
+
+In the module's window a looter that is a member of a group (dnd5e's group actors, the party among them) chooses who
+gets it: itself, or one of its groups, whose inventory then gets the items and coins. The chat message names the group.
 
 The *Loot with* setting chooses between the two; another module can add its own (see [For module authors](#for-module-authors)).
 
@@ -272,7 +282,8 @@ GM-only limits are an object's Access part and the GM's own controls.
 
 | Id | Label | On | Range | Needs sight | Cost | Offered when |
 |---|---|---|---|---|---|---|
-| `loot` | Loot | a creature or a pile | 5 | yes | action | *Looting* on; the target is defeated, or a pile |
+| `loot` | Loot | a creature or a pile | 5 | yes | action | *Looting* on; the target is a pile, or defeated or unconscious |
+| `lootInSight` | Loot in sight | the creature itself | Loot's | Loot's | action | *Looting* and *Loot everything in sight* on; Loot reaches something with loot to take |
 | `pickUp` | Pick up | an item on the ground | 5 | yes | object | it has its item |
 | `take` | Take from it | a ground container | 5 | yes | object | the container is open |
 | `<holder>.open` | Open the door / Open | holder | 5 | no | object | closed; refused while spiked |
@@ -300,8 +311,10 @@ All are world settings, in the module's settings.
 
 | Setting | Default | What it does |
 |---|---|---|
-| Looting | on | Offers Loot on a defeated creature or an Item Piles pile. Off: no Loot; Item Piles' clicks are its own. |
-| Loot with | Automatic | Automatic: Item Piles when it is active, else the module's window. Or Item Piles, or Midi QOL World's loot window. |
+| Looting | on | Offers Loot on a defeated or unconscious creature or an Item Piles pile. Off: no Loot; Item Piles' clicks are its own. |
+| Loot everything in sight | off | Also offers Loot in sight on the creature itself: everything Loot reaches (its range and sight) is looted at once, with no targeting. |
+| Interaction reach | – | A window with the range and sight of each of this module's interactions (lock actions one row per action, whatever holds the lock). The same rows as on midi's Interactions tab. |
+| Loot with | Midi QOL World's loot window | The module's window, or Item Piles. Automatic: Item Piles when it is active, else the module's window. |
 | Doors, locks and traps | on | The door interactions, door locks and traps, door defaults. Off: none of these are offered; door traps don't go off. |
 | Door controls use the door interactions | on | A player's click on an unlocked door's control is the creature's Open or Close (reach, cost, trap, rules). Off: Foundry's click for every door (its trap and rules still go off). |
 | Any attack may target an object | on | Any attack against the user's world target attacks the object. Off: only uses whose target includes objects. |
@@ -417,11 +430,11 @@ Another module can provide looting:
 
 ```js
 MidiQOL.services.register("midi-qol-world.loot", "my-module.loot", {
-  loot: async (subject, target, options) => true
+  loot: async (subject, targets, options) => true
 });
 ```
 
-`subject` and `target` are token documents; return `false` when nothing was done. The provider is chosen in the
+`subject` is a token document and `targets` an array of them (one for Loot, all in reach for Loot in sight); return `false` when nothing was done. The provider is chosen in the
 *Loot with* setting or by priority. The module's own api is at `game.modules.get("midi-qol-world").api`: lock holders
 (`locks.register`), object defaults (`objects.registerDefaults`), world targets (`targets.world`), object rules
 (`behaviour`), and more. See [docs/Architecture-2026-12-11.md](docs/Architecture-2026-12-11.md).

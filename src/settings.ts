@@ -1,13 +1,19 @@
 import { MODULE_ID, PROVIDERS } from "./constants.js";
+import { registerReachSettings } from "./reachSettings.js";
 
 export function registerSettings() {
+  registerReachSettings();
   game.settings.register(MODULE_ID, "loot", {
     name: `${MODULE_ID}.Settings.loot.name`, hint: `${MODULE_ID}.Settings.loot.hint`,
     scope: "world", config: true, type: Boolean, default: true
   });
+  game.settings.register(MODULE_ID, "lootInSight", {
+    name: `${MODULE_ID}.Settings.lootInSight.name`, hint: `${MODULE_ID}.Settings.lootInSight.hint`,
+    scope: "world", config: true, type: Boolean, default: false
+  });
   game.settings.register(MODULE_ID, "lootProvider", {
     name: `${MODULE_ID}.Settings.lootProvider.name`, hint: `${MODULE_ID}.Settings.lootProvider.hint`,
-    scope: "world", config: true, type: String, default: "auto",
+    scope: "world", config: true, type: String, default: PROVIDERS.own,
     choices: {
       auto: `${MODULE_ID}.Settings.lootProvider.auto`,
       [PROVIDERS.itemPiles]: `${MODULE_ID}.Settings.lootProvider.itemPiles`,

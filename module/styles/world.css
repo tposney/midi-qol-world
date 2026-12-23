@@ -1,7 +1,20 @@
 /* Midi QOL World: the module's own loot window (scripts/providers/own.mjs) */
 .midi-qol-world-loot { display: flex; flex-direction: column; gap: 0.25rem; }
+.midi-qol-world-loot.scrollable { max-height: 60vh; }
+.midi-qol-world-loot-source { display: flex; flex-direction: column; gap: 0.25rem; }
 .midi-qol-world-loot-row { display: flex; align-items: center; gap: 0.5rem; }
 .midi-qol-world-loot-row img { width: 28px; height: 28px; border: none; flex: none; }
 .midi-qol-world-coins { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin-top: 0.5rem; }
 .midi-qol-world-coin { display: flex; align-items: center; gap: 0.25rem; }
 .midi-qol-world-coin input { width: 4rem; }
+
+/* Interaction reach (the module's settings menu) */
+.midi-qol-world-reach table { margin: 0; }
+.midi-qol-world-reach td, .midi-qol-world-reach th { padding: 0.15rem 0.5rem; text-align: left; }
+.midi-qol-world-reach td:last-child, .midi-qol-world-reach th:last-child { text-align: center; }
+.midi-qol-world-reach-range { display: flex; align-items: center; gap: 0.5rem; }
+.midi-qol-world-reach-range select { flex: 1; }
+.midi-qol-world-reach-range input { flex: none; width: 4.5rem; }
+
+.midi-qol-world-loot-select { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+.midi-qol-world-loot-select button { flex: 0 0 auto; }

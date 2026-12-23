@@ -23,6 +23,7 @@ Build and checks: `npm run build` (typecheck + bundle + test module), `npm run t
 | `src/midi-qol-world.ts` | Entry point: init/setup order, the api |
 | `src/constants.ts` | `MODULE_ID`, service/interaction ids, `t()`, typed `setting()`, `interactionsOn()` (midi's `configSettings().interactions`) |
 | `src/settings.ts` | World settings |
+| `src/reachSettings.ts` | The Interaction reach settings menu: this module's rows of midi's reach rule, read and set through `MidiQOL.interactions.reach` |
 | `src/socket.ts` | socketlib wrapper: `registerGMHandler`, `asGM`, `requester` |
 | `src/types.d.ts` | Loot types, dnd5e/Item Piles shapes, `WorldApi`, hook/setting/flag declarations |
 | `src/logic.ts` | Pure rules, no Foundry globals (unit tested): lootable items, coins, defeated, trap bands, object states, stored-action check |
@@ -115,14 +116,23 @@ A holder whose record is elsewhere: a lock holder's `source()` (ground container
 
 - Defines the service `midi-qol-world.loot` (`kind: "single"`; selector: the *Loot with* setting, `auto` → none, so
   priority decides). Providers: `midi-qol-world.own` (priority 0) and `midi-qol-world.itemPiles` (priority 10,
-  `available: itemPilesActive`). A provider is `{ loot(subject, target, options) }`.
+  `available: itemPilesActive`). A provider is `{ loot(subject, targets, options) }`.
 - Target kind `midi-qol-world.pile` (priority 5) claims a TokenDocument that Item Piles says is a pile.
 - Interaction `midi-qol-world.loot`: targets `creature` and the pile kind, range 5, sight, `{ action: 1 }`. Relevant
-  when the setting is on and the target is a pile or defeated (`logic.isDefeated`). Runs the chosen provider.
+  when the setting is on and the target is a pile or a body (`logic.isLootable`: defeated or unconscious). Runs the
+  chosen provider with that one target.
 - Own provider: `lootOf(actor)` (top-level physical items minus natural ones, and coins), `chooseToTake` window, then
   `asGM("take")`; `take` moves items with `moveItems` (dnd5e `createWithContents`, unequipped and unattuned copies,
   originals deleted with `deleteContents`) and coins with `moveCurrency`; `reportTaken` posts the chat line.
   `options.items` / `options.currency` skip the window (macros, tests).
+- Interaction `midi-qol-world.lootInSight` (*Loot everything in sight*): targets `self`, no reach row of its own,
+  `{ action: 1 }`. It only chooses the targets: `lootTargets(subject)`, the scene's tokens that Loot is offered on (a
+  pile, or a body: `isLootable`, defeated or unconscious), not hidden, with something to take, that pass
+  `interactions.reach.reason` under Loot's rule. Both interactions then call the same `loot(subject, targets, options)`,
+  which hands the targets to the provider: `provider.loot(subject, targets, options)`. The own provider opens
+  `chooseFromSources` (one part per body) and sends one `take` per body; Item Piles opens its window per target.
+- Destination: `lootDestinations(looter)` is the looter then the groups it is a member of; the windows ask when there
+  is more than one, `options.to` (an actor uuid) names it without the window, and the GM's `take` refuses any other.
 - Item Piles provider: `turnTokensIntoItemPiles` on first loot (`deleteWhenEmpty: false, displayOne: false,
   showItemName: false`), then `renderItemPileInterface(pile, { inspectingTarget: subject })`, not awaited.
 - `item-piles-preClickItemPile`: for a player with a token on the pile's scene, runs midi's Loot and returns false;
@@ -447,7 +457,7 @@ Set at the end of setup; typed as `WorldApi` in `types.d.ts`.
 ## Settings
 
 Registered in `settings.ts`, `scope: "world"` unless noted, `config: true`: `loot` (true), `lootProvider` (`auto` /
-`midi-qol-world.itemPiles` / `midi-qol-world.own`), `defaultForceDC` (15), `defaultLockDC` (15), `doorHP` (15),
+`midi-qol-world.itemPiles` / `midi-qol-world.own`, the default), `defaultForceDC` (15), `defaultLockDC` (15), `doorHP` (15),
 `doorThreshold` (5), `containerHP` (15), `containerThreshold` (5), `doorAtZero` (`destroy` / `unlock`), `doors` (true),
 `doorControls` (true), `attackObjects` (true), `oneAttempt` (false), `jamLocks` (false), `shieldDropFree` (false),
 `sendItems` (true); `dragMovesItems` (true) is `scope: "user"`. Read through `constants.setting()`. Names and hints are in `module/lang/en.json`; the README has

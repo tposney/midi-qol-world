@@ -43,48 +43,83 @@ export async function moveCurrency(from: Actor.Implementation | Item.Implementat
   return coins;
 }
 
-function windowContent(items: Item.Implementation[], currency: Coins | undefined) {
+/** What one owner (a body, a container) offers in the take window; `name` heads its part when there are several */
+export interface TakeSource { name?: string; items: Item.Implementation[]; currency: Coins | undefined }
+
+function sourceContent({ name, items, currency }: TakeSource, index: number) {
   const rows = items.map(item => {
     const system = physical(item);
     const quantity = (system.quantity as number) > 1 ? ` ×${system.quantity}` : "";
     const inside = system.contents?.size ? ` <span class="hint">(${t("Loot.contents", { count: String(system.contents.size) })})</span>` : "";
-    return `<label class="midi-qol-world-loot-row"><input type="checkbox" name="item" value="${item.id}" checked>
+    return `<label class="midi-qol-world-loot-row"><input type="checkbox" name="item" value="${item.id}">
       <img src="${esc(item.img as string)}" alt=""> <span>${esc(item.name)}${quantity}${inside}</span></label>`;
   }).join("");
   const coins = Object.entries(currency ?? {}).filter(([, n]) => n > 0).map(([denomination, n]) =>
     `<label class="midi-qol-world-coin">${esc((CONFIG as unknown as { DND5E: { currencies?: Record<string, { abbreviation?: string }> } }).DND5E.currencies?.[denomination]?.abbreviation ?? denomination)}
-      <input type="number" name="coin.${denomination}" value="${n}" min="0" max="${n}" step="1"></label>`).join("");
-  return `<div class="midi-qol-world-loot">
+      <input type="number" name="coin.${denomination}" value="0" min="0" max="${n}" step="1"> <span class="hint">/ ${n}</span></label>`).join("");
+  return `<fieldset class="midi-qol-world-loot-source" data-source="${index}">
+    ${name ? `<legend>${esc(name)}</legend>` : ""}
     ${rows || `<p class="hint">${t("Loot.nothing")}</p>`}
     ${coins ? `<div class="midi-qol-world-coins">${coins}</div>` : ""}
-  </div>`;
+  </fieldset>`;
 }
 
-/** The window choosing what to take: { itemIds, currency }, or undefined when left */
-export async function chooseToTake(title: string, items: Item.Implementation[], currency: Coins | undefined): Promise<TakeChoice | undefined> {
+/**
+ * The window choosing what to take from each source: a choice per source (in their order), or undefined when left.
+ * `onHover`: told the source the pointer is over (none on leaving it)
+ */
+export async function chooseFromSources(title: string, sources: TakeSource[], destinations: Actor.Implementation[] = [], onHover?: (index?: number) => void): Promise<TakeChoice[] | undefined> {
+  // Who gets it, when there is a choice (the looter, its groups): the first by default
+  const to = destinations.length > 1 ? `<div class="form-group"><label>${esc(t("Send.to"))}</label><select name="to">
+    ${destinations.map(actor => `<option value="${actor.uuid ?? ""}">${esc(actor.name)}</option>`).join("")}</select></div>` : "";
   const choice = await foundry.applications.api.DialogV2.wait({
     window: { title, icon: "fa-solid fa-sack" },
     classes: ["midi-qol-world-loot-dialog"],
-    content: windowContent(items, currency),
+    content: `${to}<div class="midi-qol-world-loot-select">
+      <button type="button" data-select="all">${esc(game.i18n?.localize("SETUP.BACKUPS.SelectAll") ?? "")}</button>
+      <button type="button" data-select="none">${esc(game.i18n?.localize("COMMON.None") ?? "")}</button></div>
+      <div class="midi-qol-world-loot scrollable">${sources.map(sourceContent).join("")}</div>`,
     buttons: [
       { action: "take", label: t("Loot.take"), icon: "fa-solid fa-hand", default: true,
         callback: (_event, button) => {
           const form = button.form as HTMLFormElement;
-          const itemIds = [...form.querySelectorAll<HTMLInputElement>("input[name='item']:checked")].map(input => input.value);
-          const coins = Object.fromEntries([...form.querySelectorAll<HTMLInputElement>("input[name^='coin.']")].map(input => [input.name.slice(5), Number(input.value) || 0]));
-          return { itemIds, currency: coins };
+          const chosen = (form.elements.namedItem("to") as HTMLSelectElement | null)?.value;
+          return sources.map((_source, index) => {
+          const part = form.querySelector<HTMLElement>(`[data-source="${index}"]`);
+          const itemIds = [...part?.querySelectorAll<HTMLInputElement>("input[name='item']:checked") ?? []].map(input => input.value);
+          const coins = Object.fromEntries([...part?.querySelectorAll<HTMLInputElement>("input[name^='coin.']") ?? []].map(input => [input.name.slice(5), Number(input.value) || 0]));
+          return { itemIds, currency: coins, ...(chosen ? { to: chosen } : {}) };
+          });
         } },
       { action: "cancel", label: t("Loot.cancel"), icon: "fa-solid fa-xmark" }
     ],
+    render: (_event, dialog) => {
+      // Nothing is chosen until ticked; all / none tick every item and set every coin to all of it or none
+      for (const button of dialog.element.querySelectorAll<HTMLButtonElement>("[data-select]")) button.addEventListener("click", () => {
+        const all = button.dataset.select === "all";
+        for (const input of dialog.element.querySelectorAll<HTMLInputElement>("input[name='item']")) input.checked = all;
+        for (const input of dialog.element.querySelectorAll<HTMLInputElement>("input[name^='coin.']")) input.value = all ? input.max : "0";
+      });
+      if (!onHover) return;
+      for (const part of dialog.element.querySelectorAll<HTMLElement>("[data-source]")) {
+        part.addEventListener("pointerenter", () => onHover(Number(part.dataset.source)));
+        part.addEventListener("pointerleave", () => onHover());
+      }
+    },
     rejectClose: false
   });
-  return choice && typeof choice === "object" ? choice as TakeChoice : undefined;
+  return Array.isArray(choice) ? choice as TakeChoice[] : undefined;
 }
 
-/** "X loots Y: a, b, 5 gp." */
-export async function reportTaken(subject: TokenDocument.Implementation, fromName: string, taken: Taken) {
+/** The window choosing what to take from one owner: { itemIds, currency }, or undefined when left */
+export async function chooseToTake(title: string, items: Item.Implementation[], currency: Coins | undefined, destinations: Actor.Implementation[] = []): Promise<TakeChoice | undefined> {
+  return (await chooseFromSources(title, [{ items, currency }], destinations))?.[0];
+}
+
+/** "X loots Y: a, b, 5 gp." (`toName`: "X loots Y for the party: ...") */
+export async function reportTaken(subject: TokenDocument.Implementation, fromName: string, taken: Taken, toName?: string) {
   const names = [...taken.items, ...Object.entries(taken.currency).map(([d, n]) => `${n} ${d}`)];
   if (!names.length) return;
   await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token: subject as TokenDocument.Stored }),
-    content: `<p>${t("Loot.taken", { name: esc(subject.name), body: esc(fromName), list: esc(names.join(", ")) })}</p>` });
+    content: `<p>${t(toName ? "Loot.takenFor" : "Loot.taken", { name: esc(subject.name), body: esc(fromName), list: esc(names.join(", ")), to: esc(toName ?? "") })}</p>` });
 }

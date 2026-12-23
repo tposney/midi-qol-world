@@ -50,6 +50,11 @@ export function isDefeated({ type, statuses = [], hp }: BodyState) {
   return type === "npc" && hp !== undefined && hp !== null && hp <= 0;
 }
 
+/** What can be looted: a defeated creature or an unconscious one */
+export function isLootable(state: BodyState) {
+  return isDefeated(state) || (state.statuses ?? []).includes("unconscious");
+}
+
 /** The creature's level for a trap's bands: a character's level, else its CR */
 function levelOf(actor: { system?: unknown } | null | undefined): number {
   const details = (actor?.system as { details?: { level?: number, cr?: number } } | undefined)?.details;

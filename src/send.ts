@@ -18,7 +18,7 @@ const esc = foundry.utils.escapeHTML;
 /** The players (not GMs) who own the actor */
 const playersOf = (actor: Actor.Implementation) => game.users.filter(u => !u.isGM && actor.testUserPermission(u, "OWNER"));
 const isCharacter = (actor: Actor.Implementation) => (actor.type as string) === "character";
-const membersOf = (group: Actor.Implementation) =>
+export const membersOf = (group: Actor.Implementation) =>
   ((group.system as { members?: { actor?: Actor.Implementation | null }[] }).members ?? []).flatMap(m => m.actor ? [m.actor] : []);
 
 /**
