@@ -4,12 +4,14 @@ import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
 import { ensureTrapActor, trapActor, trapCopiesOf } from "./traps.js";
 import { LOCK_EVENTS, runObjectEvent } from "./behaviour.js";
+import { keyPicker, masterKeys } from "./keys.js";
+import { keyList } from "../logic.js";
 import { TRAP_BANDS, trapActivityFor } from "../logic.js";
 
 /*
  * M9 stage 1 (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 3d): locks and traps as one model
  * any lockable thing carries. Its data is two parts of the holder's record (record.ts): lock (lockDC: thieves' tools to
- * pick it; forceDC: Athletics to force it, breaking the lock; key: an item's identifier or name) and trap (findDC,
+ * pick it; forceDC: Athletics to force it, breaking the lock; key: its keys, each a key item's identifier or name (keys.ts); the master keys of where it is open it too) and trap (findDC,
  * disarmDC, its item, resets); its state (open, closed, locked) is the holder's own (a door's ds) or the lock part's
  * `state`. Each holder gets
  * the same interactions (`<prefix>.open/close/unlock/lock/pick/force/findTrap/disarm`), rolls, messages, config fields
@@ -41,10 +43,10 @@ export type Side = 1 | -1;
 export type TrapTrigger = "open" | "tamper";
 export const TRAP_TRIGGERS: readonly TrapTrigger[] = ["open", "tamper"];
 /**
- * spiked: wedged shut (iron spikes); it won't open until forced (its Force DC + 5), which pulls the spikes. spikedFrom: the side it was spiked from (a holder with sides: a door's wall), where a creature can
+ * spiked: held shut (iron spikes a creature drove in, or a bar the GM set); it won't open until forced (its Force DC + 5), which pulls the spikes. spikedFrom: the side it was spiked from (a holder with sides: a door's wall), where a creature can
  * pull the spikes out without a roll; none (the GM's checkbox), it has to be forced from either side
  */
-export interface LockData { lockDC?: number, forceDC?: number, key?: string, broken?: boolean, spiked?: boolean, spikedFrom?: Side | null, jammed?: boolean, state?: LockState, trap?: Trap,
+export interface LockData { lockDC?: number, forceDC?: number, key?: string | string[], broken?: boolean, spiked?: boolean, spikedFrom?: Side | null, jammed?: boolean, state?: LockState, trap?: Trap,
   /** Who has tried what (actor uuids by action): with the One attempt rule each gets one try at each */
   tried?: Partial<Record<TriedAction, string[]>> }
 
@@ -84,6 +86,8 @@ export interface LockableDefinition {
   spikes?: boolean;
   /** The side of it a creature is on (a door: of its wall), for spikes pulled from the side they were driven in from */
   side?(target: InteractionTarget, subject: TokenDocument.Implementation): Side | undefined;
+  /** Its two sides named for the GM (a door: by compass), who chooses the one it is barred or spiked from */
+  sides?(target: InteractionTarget): { value: Side, label: string }[];
   /** Whether it is in use (doors: the Doors and object interactions setting) */
   enabled?(): boolean;
   /** Lang keys replacing the generic labels and messages ("Open the door") */
@@ -211,10 +215,11 @@ async function tools(context: InteractionContext, target?: number): Promise<Chec
   const actor = context.subject.actor as unknown as { rollToolCheck(config: object, dialog?: object): Promise<CheckRoll[] | null> };
   return (await actor.rollToolCheck({ ability: system.ability, bonus: system.bonus, prof: system.prof, item, tool: "thief", ...(target ? { target } : {}) }))?.[0];
 }
-function hasKey(actor: Actor.Implementation | null | undefined, key: string | undefined): boolean {
-  if (!actor || !key) return false;
-  const wanted = key.trim().toLowerCase();
-  return actor.items.some(i => (i.system as { identifier?: string }).identifier === wanted || i.name.trim().toLowerCase() === wanted);
+/** Whether the creature carries one of the keys (each an item's identifier or name), loose or in a container it carries */
+function hasKey(actor: Actor.Implementation | null | undefined, keys: readonly string[]): boolean {
+  const wanted = new Set(keys);
+  if (!actor || !wanted.size) return false;
+  return actor.items.some(i => wanted.has(((i.system as { identifier?: string }).identifier ?? "").toLowerCase()) || wanted.has(i.name.trim().toLowerCase()));
 }
 
 /** The trap's notes, whispered to the GM (found, set off) */
@@ -383,6 +388,8 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
   const armed = (c: InteractionContext) => { const t = trap(c); return !!t && !t.disarmed; };
   const found = (c: InteractionContext) => !!trap(c)?.found?.includes(c.subject.disposition);
   // On the side the spikes were driven in from (none recorded: no side may pull them)
+  /** The keys that open it: its own, and the master keys of where it is */
+  const keys = (c: InteractionContext) => [...keyList(data(c).key), ...masterKeys(c.target)];
   const fromSpikedSide = (c: InteractionContext) => {
     const from = data(c).spikedFrom;
     return !!from && def.side?.(c.target!, c.subject) === from;
@@ -430,12 +437,12 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
     available: c => !data(c).spiked ? undefined : say(fromSpikedSide(c) ? textKey(def, "spikedFromHere") : lockKey("spikedShut")), run: c => open(c) });
   action("close", { sight: false, cost: { object: 1 }, relevant: c => state(c) === "open", run: c => update(c, stateChanges(def, c.target!, "closed")) });
   action("unlock", { sight: false, cost: { object: 1 },
-    relevant: c => state(c) === "locked" && !!data(c).key,
-    available: c => hasKey(c.subject.actor, data(c).key) ? undefined : say(lockKey("noKey")),
+    relevant: c => state(c) === "locked" && keys(c).length > 0,
+    available: c => hasKey(c.subject.actor, keys(c)) ? undefined : say(lockKey("noKey")),
     run: c => update(c, stateChanges(def, c.target!, "closed")) });
   action("lock", { sight: false, cost: { object: 1 },
-    relevant: c => state(c) === "closed" && !!data(c).key && !data(c).broken,
-    available: c => hasKey(c.subject.actor, data(c).key) ? undefined : say(lockKey("noKey")),
+    relevant: c => state(c) === "closed" && keys(c).length > 0 && !data(c).broken,
+    available: c => hasKey(c.subject.actor, keys(c)) ? undefined : say(lockKey("noKey")),
     run: c => update(c, { ...stateChanges(def, c.target!, "locked"), ...clearTried(["pick", "force"]) }) });
   action("pick", { cost: { action: 1 },
     relevant: c => state(c) === "locked" && lockDC(data(c)) !== undefined,
@@ -524,7 +531,7 @@ export function trapBandOptions(): { value: string, label: string }[] {
 export function lockConfigParts(prefix: string, target: unknown): { lock: ConfigPart, trap: ConfigPart } | undefined {
   const def = lockables.get(prefix);
   if (!def) return undefined;
-  const { row: compactRow, number: numberInput, text: textInput, check: checkInput, status: statusLine } = MidiQOL.interactions.config;
+  const { row: compactRow, number: numberInput, check: checkInput, status: statusLine } = MidiQOL.interactions.config;
   const data = lockData(def, target);
   const trap = data.trap ?? {};
   const name = (path: string) => path.startsWith("trap.") ? TRAP(path.slice(5)) : LOCK(path);
@@ -540,10 +547,21 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
       options: (["closed", "open", "locked"] as const).map(value => ({ value, label: game.i18n.localize(`WALL.DoorStates.${value.toUpperCase()}`) })) } as never) }));
   lock.append(
     compactRow(label("dcs"), [label("lockDC"), numberInput(name("lockDC"), data.lockDC)], [label("forceDC"), numberInput(name("forceDC"), data.forceDC)]),
-    compactRow(label("key"), textInput(name("key"), data.key, label("keyHint")), [label("spiked"), checkInput(name("spiked"), data.spiked)]));
+    foundry.applications.fields.createFormGroup({ label: label("key"), input: keyPicker(name("key"), data.key), hint: label("keyHint") } as never),
+    compactRow(label("spiked"), checkInput(name("spiked"), data.spiked)));
   if (data.broken) lock.append(statusLine(label("brokenStatus"), { label: label("repair"), onClick: () => set({ broken: false, jammed: false }) }));
   if (data.jammed) lock.append(statusLine(label("jammedStatus"), { label: label("repair"), onClick: () => set({ jammed: false }) }));
-  if (data.spiked) lock.append(statusLine(label(data.spikedFrom ? "spikedOneSide" : "spikedStatus"), { label: label("unspike"), onClick: () => set({ spiked: false, spikedFrom: null }) }));
+  // The side it is held shut from: where a creature can release it (none: it can only be forced)
+  const sides = def.sides?.(holder) ?? [];
+  if (sides.length) {
+    const from = foundry.applications.fields.createSelectInput({ name: name("spikedFrom"), value: data.spikedFrom ? String(data.spikedFrom) : "",
+      options: [{ value: "", label: label("spikedNoSide") }, ...sides.map(side => ({ value: String(side.value), label: side.label }))] } as never);
+    from.dataset.dtype = "Number";
+    lock.append(compactRow(label("spikedFrom"), from));
+  }
+  const fromSide = sides.find(side => side.value === data.spikedFrom)?.label;
+  if (data.spiked) lock.append(statusLine(fromSide ? label("spikedFromSide", { side: fromSide }) : label(data.spikedFrom ? "spikedOneSide" : "spikedStatus"),
+    { label: label("unspike"), onClick: () => set({ spiked: false, spikedFrom: null }) }));
   const names = [...new Set(Object.values(data.tried ?? {}).flat())].map(uuid => (fromUuidSync(uuid) as { name?: string } | null)?.name).filter(Boolean);
   if (names.length) lock.append(statusLine(label("triedStatus", { names: names.join(", ") }), { label: label("reset"), onClick: () => updateLockable(prefix, holder, clearTried()) }));
 
@@ -578,7 +596,7 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
   }
 
   return {
-    lock: { fieldset: lock, label: label("toggleLock"), on: data.state === "locked" || num(data.lockDC) !== undefined || num(data.forceDC) !== undefined || !!data.key || !!data.spiked || !!data.broken || !!data.jammed },
+    lock: { fieldset: lock, label: label("toggleLock"), on: data.state === "locked" || num(data.lockDC) !== undefined || num(data.forceDC) !== undefined || keyList(data.key).length > 0 || !!data.spiked || !!data.broken || !!data.jammed },
     trap: { fieldset: trapSet, label: label("toggleTrap"), on: trapIsSet(data.trap) }
   };
 }

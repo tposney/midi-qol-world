@@ -104,6 +104,7 @@ declare module "fvtt-types/configuration" {
     "midi-qol-world.ammoRecovery": boolean;
     "midi-qol-world.ammoRecoveryShare": number;
     "midi-qol-world.ammoRecoveryMessage": boolean;
+    "midi-qol-world.masterKeys": string[];
   }
   interface ModuleConfig {
     "midi-qol-world": { api: WorldApi };

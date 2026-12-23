@@ -75,6 +75,13 @@ function sideOf(wall: WallDocument.Implementation, token: TokenDocument.Implemen
   return cross === 0 ? undefined : cross > 0 ? 1 : -1;
 }
 
+/** A door's two sides by compass: side 1 is the one the wall's normal (-dy, dx) points to, as sideOf's cross product */
+function doorSides(wall: WallDocument.Implementation): { value: Side, label: string }[] {
+  const [x0, y0, x1, y1] = wall.c;
+  const compass = (x: number, y: number) => game.i18n.localize(`${MODULE_ID}.Lock.Side.${["e", "se", "s", "sw", "w", "nw", "n", "ne"][((Math.round(Math.atan2(y, x) / (Math.PI / 4)) % 8) + 8) % 8]}`);
+  return [{ value: 1, label: compass(-(y1 - y0), x1 - x0) }, { value: -1, label: compass(y1 - y0, -(x1 - x0)) }];
+}
+
 const SPIKED = partPath("lock", "spiked");
 const SPIKED_FROM = partPath("lock", "spikedFrom");
 
@@ -109,6 +116,7 @@ export function registerDoorInteractions() {
   registerLockable(DOOR_LOCK, {
     kind: "door", holds: isDoor, enabled, triggersOnOpen: true, stateFields: ["ds"], spikes: true,
     side: (wall, token) => sideOf(wall as WallDocument.Implementation, token),
+    sides: wall => doorSides(wall as WallDocument.Implementation),
     all: scene => scene.walls.contents.filter(isDoor),
     state: wall => DS_STATE((wall as WallDocument.Implementation).ds),
     stateChanges: (_wall, state) => ({ ds: STATE_DS(state) }),

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addAmmoUsed, ammoOutcome, ammoRecovered, currencyToTake, currencyUpdates, groupLoad, isDefeated, isLootable, levelsForElevation, lootableItems } from "../src/logic.ts";
+import { addAmmoUsed, ammoOutcome, ammoRecovered, keyList, masterKeysAt, currencyToTake, currencyUpdates, groupLoad, isDefeated, isLootable, levelsForElevation, lootableItems } from "../src/logic.ts";
 
 test("lootable: physical items at the top level, not natural weapons or armour", () => {
   const items = [
@@ -100,4 +100,19 @@ test("ammunition recovered: half rounded down, drawn from the pieces that can be
   assert.deepEqual(ammoRecovered({ kept: 10, spent: 0, destroyed: 0 }, 1), { kept: 10, spent: 0 });
   assert.deepEqual(ammoRecovered({ kept: 10, spent: 0, destroyed: 0 }, 0), { kept: 0, spent: 0 });
   assert.deepEqual(ammoRecovered({ kept: 10, spent: 0, destroyed: 0 }, 0.3), { kept: 3, spent: 0 }, "no floating-point loss");
+});
+
+test("a lock's keys: a list, or an older comma-separated string; trimmed and lower-cased", () => {
+  assert.deepEqual(keyList("W3 brass key, w3-iron-key ,"), ["w3 brass key", "w3-iron-key"]);
+  assert.deepEqual(keyList(["Vault Key", " "]), ["vault key"]);
+  assert.deepEqual(keyList(undefined), []);
+});
+
+test("master keys: the world's, the scene's, and those of the levels the lock is on", () => {
+  const stored = { scene: ["scene-key"], levels: { upper: ["upper-key"], lower: ["lower-key"], gone: ["old-key"] } };
+  const levels = ["upper", "lower"];
+  assert.deepEqual(masterKeysAt(["world-key"], stored, ["upper"], levels), ["world-key", "scene-key", "upper-key"]);
+  assert.deepEqual(masterKeysAt([], stored, [], levels), ["scene-key", "upper-key", "lower-key"], "on no level in particular: every level's");
+  assert.deepEqual(masterKeysAt(["world-key"], undefined, ["upper"], levels), ["world-key"], "a scene with none");
+  assert.deepEqual(masterKeysAt([], stored, ["upper", "lower"], levels), ["scene-key", "upper-key", "lower-key"], "a door on two levels");
 });

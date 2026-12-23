@@ -116,6 +116,84 @@ export function registerDoorTests(quench: any) {
           assert.equal(door.ds, STATES().LOCKED, "locked");
         });
 
+        it("3.31 a lock lists several keys, by name or identifier: any one unlocks it; a key inside a carried container (a keyring) counts", async function (this: any) {
+          await testMessage("3.31", "several keys, keyring");
+          this.timeout(20000);
+          const door = await makeDoor({ key: "W3 brass key, w3-iron-key ,  W3 Master Key" }, STATES().LOCKED);
+          const unlock = () => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock");
+          assert.match(unlock()?.reason ?? "", /key/i, "none of them: refused");
+          const other = await giveItem({ name: "W3 Other Key", type: "loot" });
+          assert.match(unlock()?.reason ?? "", /key/i, "a key it doesn't list: refused");
+          await other.delete();
+          // The second key, by its identifier, inside a container the creature carries
+          const ring = await giveItem({ name: "W3 Keyring", type: "container" });
+          await giveItem({ name: "W3 Unnamed Key", type: "loot", system: { identifier: "w3-iron-key", container: ring.id } });
+          assert.notOk(unlock()?.reason, "offered");
+          await run("unlock", door);
+          assert.equal(door.ds, STATES().CLOSED, "unlocked with the key on the ring");
+        });
+
+        it("3.32 master keys: a scene's, a level's and the world's open a door with no key of its own; another level's doesn't count", async function (this: any) {
+          await testMessage("3.32", "master keys");
+          this.timeout(30000);
+          const scene = canvas!.scene as any;
+          const level = scene.levels.contents[0].id;
+          const unlock = (door: any) => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock");
+          const master = async (keys: any) => scene.update({ "flags.midi-qol-world.masterKeys": keys }, { diff: false, recursive: false });
+          cleanup.push(() => scene.unsetFlag(MOD, "masterKeys"));
+          const door = await makeDoor({}, STATES().LOCKED);
+          assert.notOk(unlock(door), "no key, no master key: Unlock isn't offered");
+          await master({ levels: { noSuchLevel00000: ["w3-level-key"] } });
+          assert.notOk(unlock(door), "a level the scene doesn't have");
+          await master({ scene: ["w3-scene-key"] });
+          assert.match(unlock(door)?.reason ?? "", /key/i, "the scene has a master key: offered, refused without it");
+          await giveItem({ name: "W3 Unnamed", type: "loot", system: { identifier: "w3-scene-key" } });
+          assert.notOk(unlock(door)?.reason, "with the scene's master key");
+          await run("unlock", door);
+          assert.equal(door.ds, STATES().CLOSED, "unlocked");
+          await run("lock", door);
+          assert.equal(door.ds, STATES().LOCKED, "and locked again");
+          // A level's: the test door is on no level in particular, so it takes every level's
+          await master({ levels: { [level]: ["w3 level key"] } });
+          assert.match(unlock(door)?.reason ?? "", /key/i, "the scene's is gone: refused");
+          await giveItem({ name: "W3 Level Key", type: "loot" });
+          assert.notOk(unlock(door)?.reason, "with its level's master key, by name");
+          // The world's
+          await master({});
+          const was = game.settings.get(MOD as any, "masterKeys" as any);
+          await game.settings.set(MOD as any, "masterKeys" as any, ["w3-world-key"] as any);
+          cleanup.push(() => game.settings.set(MOD as any, "masterKeys" as any, was as any));
+          assert.match(unlock(door)?.reason ?? "", /key/i, "the world has a master key");
+          await giveItem({ name: "W3 Skeleton Key", type: "loot", system: { identifier: "w3-world-key" } });
+          assert.notOk(unlock(door)?.reason, "with the world's master key");
+        });
+
+        it("3.33 the Key property: on loot, tools, consumables, equipment and containers; a lock's key picker lists the world's key items by name and keeps keys already chosen", async function (this: any) {
+          await testMessage("3.33", "key property and picker");
+          this.timeout(20000);
+          const valid = (CONFIG as any).DND5E.validProperties;
+          for (const type of ["loot", "tool", "consumable", "equipment", "container"]) assert.isTrue(valid[type].has("midiKey"), `${type} can be a key`);
+          assert.isFalse(valid.weapon.has("midiKey"), "a weapon can't");
+          const [key, plain] = await (Item as any).createDocuments([
+            { name: "W3 Picker Key", type: "loot", system: { identifier: "w3-picker-key", properties: ["midiKey"] } },
+            { name: "W3 Not A Key", type: "loot", system: { identifier: "w3-not-a-key" } }]);
+          cleanup.push(() => key.delete(), () => plain.delete());
+          const door = await makeDoor({ key: "W3 Old Key, w3-picker-key" }, STATES().LOCKED);
+          // On the page: a multi-select takes its chosen values from its options when it is attached
+          const fieldset = api().locks.configParts("midi-qol-world.door", door).lock.fieldset;
+          fieldset.hidden = true;
+          document.body.append(fieldset);
+          cleanup.push(() => fieldset.remove());
+          const picker = fieldset.querySelector('[name="flags.midi-qol-world.interactable.lock.key"]');
+          assert.ok(picker, "a key picker");
+          assert.equal(picker.tagName, "MULTI-SELECT");
+          const options = [...picker.querySelectorAll("option")].map((o: any) => [o.value, o.textContent.trim()]);
+          assert.deepInclude(options, ["w3-picker-key", "W3 Picker Key"], "the key item, by name, stored by identifier");
+          assert.notOk(options.some(([value]) => value === "w3-not-a-key"), "an item without the property isn't listed");
+          assert.deepInclude(options, ["w3 old key", "w3 old key"], "a key already chosen that is no world item stays");
+          assert.sameMembers([...picker.value], ["w3 old key", "w3-picker-key"], "both chosen");
+        });
+
         it("3.4 forcing it (Athletics against the force DC) opens it and breaks the lock", async function (this: any) {
           await testMessage("3.4", "force");
           this.timeout(20000);
@@ -632,6 +710,24 @@ export function registerDoorTests(quench: any) {
           const door = await makeDoor({ spiked: true, spikedFrom: -1 });
           await door.update({ "flags.midi-qol-world.interactable.lock.spiked": false });
           assert.isNull(lockOf(door).spikedFrom ?? null, "no side left behind");
+        });
+
+        it("3.30 the GM chooses the side a door is barred or spiked from: its config names the two sides by compass, saved as the side's number", async function (this: any) {
+          await testMessage("3.30", "barred side in the config");
+          this.timeout(10000);
+          // makeDoor's wall runs north to south: its sides are west (1) and east (-1)
+          const door = await makeDoor({ spiked: true, spikedFrom: -1 });
+          const parts = () => api().locks.configParts("midi-qol-world.door", door).lock.fieldset;
+          const select = parts().querySelector('select[name="flags.midi-qol-world.interactable.lock.spikedFrom"]');
+          assert.ok(select, "a side select");
+          assert.equal(select.dataset.dtype, "Number", "saved as a number");
+          assert.deepEqual([...select.options].map((o: any) => o.value), ["", "1", "-1"], "neither side, then the two sides");
+          assert.equal(select.value, "-1", "the side it is fastened from");
+          const side = (key: string) => game.i18n!.localize(`midi-qol-world.Lock.Side.${key}`);
+          assert.deepEqual([...select.options].slice(1).map((o: any) => o.text), [side("w"), side("e")], "west and east");
+          assert.include(parts().textContent, side("e"), "the status line names the side");
+          await door.update({ "flags.midi-qol-world.interactable.lock.spikedFrom": null });
+          assert.equal(parts().querySelector("select[name$='spikedFrom']").value, "", "neither side: it can only be forced");
         });
 
         it("3.26 a locked door with no DCs of its own: Pick (with thieves' tools) and Force offered from the default settings; both settings 0: neither", async function (this: any) {

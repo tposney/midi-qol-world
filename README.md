@@ -140,26 +140,68 @@ With *Door controls use the door interactions* on, a player's click on an unlock
 Close: within reach, the object interaction in combat, its trap and rules going off for that creature. A player with
 no creature on the scene, a paused game, or the GM, gets Foundry's own click.
 
-A spiked door doesn't open from its control, the GM's click included. The GM's Alt-click opens it with the spikes left
-in.
+A barred or spiked door doesn't open from its control, the GM's click included. The GM's Alt-click opens it and leaves
+it barred or spiked.
 
 ### Locks
 
-A lock has a Pick DC (thieves' tools), a Force DC (Strength (Athletics)) and an optional key (an item's identifier or
-name, matched without case).
+A lock has a Pick DC (thieves' tools), a Force DC (Strength (Athletics)) and any number of keys (see
+[Keys and master keys](#keys-and-master-keys)).
 
 - **Pick the lock**: thieves' tools against the Pick DC; a success unlocks it (still closed). Without thieves' tools, a
   creature proficient with them rolls with disadvantage; anyone else can't try. With *Failed picks jam locks*, a pick
   failing by 5 or more jams the lock: no picking until it is forced open or the GM repairs it. The key still works.
-- **Force**: Athletics against the Force DC; a success opens it and breaks the lock (and pulls spikes, clears a jam).
-- **Unlock / Lock with the key**: needs the key; a broken lock can't be locked. Locking forgets earlier pick and force
-  attempts.
-- **Spike shut** (doors only): needs iron spikes (dnd5e's *Spikes, Iron*, or an item named "Iron Spikes"), uses one,
-  and records the side it was done from. From that side, **Pull out the spikes** (no roll) undoes it and Open says to
-  do that first. From the other side it has to be forced, against its Force DC + 5.
+- **Force**: Athletics against the Force DC; a success opens it and breaks the lock (and removes a bar or spikes,
+  clears a jam).
+- **Unlock / Lock with the key**: needs one of the lock's keys, or a master key of where it is; a broken lock can't be
+  locked. Locking forgets earlier pick and force attempts.
+- **Barred or spiked shut** (doors only): the door is held shut from one side. Unlocking or picking it leaves it held
+  shut; from the other side it has to be forced, against its Force DC + 5. From the side it is held from, **Remove the
+  bar or spikes** (no roll) releases it, and Open says to do that first.
+  - A creature **spikes** a door with iron spikes (dnd5e's *Spikes, Iron*, or an item named "Iron Spikes"): one is used
+    up, and the side it stood on is recorded.
+  - The GM **bars** a door in its lock settings: *Barred or spiked*, and *Barred or spiked from* with the door's two
+    sides named by compass (the north side, the south-east side...). *Neither side*: nobody can release it, so it can
+    only be forced.
+- A lock that "can't be picked" is a very high Pick DC with its key set; a door that can't be opened from outside is
+  one barred from the inside.
 - With no DC of its own, *Default Pick DC* and *Default Force DC* apply (0: that action isn't offered).
 - With *One attempt at each lock*, each character gets one try at picking, forcing, finding its trap and disarming
   it. Attempts are recorded on the lock; the GM can reset them.
+
+### Keys and master keys
+
+**What a key is.** An item with the **Key** property, which the module adds to dnd5e's item properties for loot, tools,
+consumables, equipment and containers (a checkbox beside *Magical* on the item's sheet). Only items with it are listed
+where the GM chooses keys.
+
+**Choosing keys.** A lock's *Key* field, and each master key setting, is a multi-select of the world's key items (the
+Items sidebar) by name, under their folders. A lock can have several keys: any one of them works.
+
+**How a carried key is matched.** A chosen key is stored by the item's identifier (its name, when it has none). A
+creature has the key when an item it carries has that identifier, or that name (case is ignored). So:
+
+- A copy of a key works wherever the original does, as long as it keeps the identifier. Give two different keys
+  different identifiers: items sharing one are the same key, and are listed once.
+- Only the acting creature's own inventory counts: not a group actor's (the party's), not another member's.
+- A key inside a container the creature carries counts. **A keyring is a container holding its keys**: whoever carries
+  the ring can open whatever those keys open, and no lock has to name the ring.
+- Quantity is not checked.
+- A lock with no key, in a place with no master key, offers no Unlock or Lock: it is picked or forced.
+
+**Master keys** open every lock of a place, whatever the lock's own keys, including a lock with none. They are set at
+three scopes, and a lock takes all that apply to it:
+
+| Scope | Opens | Where the GM sets it |
+|---|---|---|
+| World | every door and container in the world | the module's settings: *Master keys* › *Choose master keys* |
+| Scene | every door and container on the scene | the scene's configuration: *Midi QOL Interactions* › *Master keys* tab, *Whole scene* |
+| Level | those on one level of the scene | the same tab, the row named for the level (shown when the scene has more than one level) |
+
+- A door on several levels takes the master keys of each of them; a door on no level in particular (Foundry's "all
+  levels") takes every level's. A container on the map uses its token's level.
+- A scene's and its levels' master keys are kept on the scene, so a copy of the scene keeps them.
+- A master key is carried and matched as any key is. It doesn't release a barred or spiked door.
 
 ### Traps
 
@@ -286,14 +328,14 @@ GM-only limits are an object's Access part and the GM's own controls.
 | `lootInSight` | Loot in sight | the creature itself | Loot's | Loot's | action | *Looting* and *Loot everything in sight* on; Loot reaches something with loot to take |
 | `pickUp` | Pick up | an item on the ground | 5 | yes | object | it has its item |
 | `take` | Take from it | a ground container | 5 | yes | object | the container is open |
-| `<holder>.open` | Open the door / Open | holder | 5 | no | object | closed; refused while spiked |
+| `<holder>.open` | Open the door / Open | holder | 5 | no | object | closed; refused while barred or spiked |
 | `<holder>.close` | Close the door / Close | holder | 5 | no | object | open |
-| `<holder>.unlock` | Unlock with the key | holder | 5 | no | object | locked, has a key; refused without the key |
-| `<holder>.lock` | Lock with the key | holder | 5 | no | object | closed, has a key, lock not broken |
+| `<holder>.unlock` | Unlock with the key | holder | 5 | no | object | locked, has a key or its place a master key; refused without one of them |
+| `<holder>.lock` | Lock with the key | holder | 5 | no | object | closed, has a key or its place a master key, lock not broken |
 | `<holder>.pick` | Pick the lock | holder | 5 | yes | action | locked, has a Pick DC (own or default); refused when jammed or without tools/proficiency |
-| `<holder>.force` | Force the door / Force it open | holder | 5 | no | action | locked (or closed and spiked), has a Force DC (own or default) |
-| `door.spike` | Spike the door shut | door | 5 | yes | action | closed or locked, not spiked; refused without iron spikes |
-| `door.unspike` | Pull out the spikes | door | 5 | yes | action | spiked, from the side it was spiked |
+| `<holder>.force` | Force the door / Force it open | holder | 5 | no | action | locked (or closed and barred or spiked), has a Force DC (own or default) |
+| `door.spike` | Spike the door shut | door | 5 | yes | action | closed or locked, not barred or spiked; refused without iron spikes |
+| `door.unspike` | Remove the bar or spikes | door | 5 | yes | action | barred or spiked, from the side it is held from |
 | `<holder>.findTrap` | Search the door for traps / Search it for traps | holder | 5 | yes | action | the creature's side hasn't found a trap |
 | `<holder>.disarm` | Disarm the trap | holder | 5 | yes | action | armed and found; refused without tools/proficiency |
 | `object.use` | Use, or the rule's label | wall, door, tile, other placeables | 5 | yes | the rule's `takes` (default object) | the object has a rule on `object.used` |
@@ -303,7 +345,7 @@ GM-only limits are an object's Access part and the GM's own controls.
 With *Doors, locks and traps* off, no door interactions are offered. With *One attempt at each lock*, pick, force,
 find trap and disarm are refused ("Already tried") for a character who has tried. The reach rows on midi's
 Interactions tab for lock and trap actions are: *Open or close (doors, chests)*, *Lock or unlock with a key*,
-*Pick a lock*, *Force open*, *Search for traps (doors, chests)*, *Disarm a trap*, *Spike shut or pull out spikes*.
+*Pick a lock*, *Force open*, *Search for traps (doors, chests)*, *Disarm a trap*, *Spike shut, or remove a bar or spikes*.
 
 ## Settings
 
@@ -320,11 +362,12 @@ All are world settings, in the module's settings.
 | Any attack may target an object | on | Any attack against the user's world target attacks the object. Off: only uses whose target includes objects. |
 | One attempt at each lock | off | Each character gets one try at picking or forcing a lock, and at finding or disarming its trap. |
 | Failed picks jam locks | off | A pick failing by 5 or more jams the lock until it is forced open or repaired. |
-| Default Force DC | 15 | Force DC for a lock without its own. A spiked door adds 5. 0: only locks with their own Force DC can be forced. |
+| Default Force DC | 15 | Force DC for a lock without its own. A barred or spiked door adds 5. 0: only locks with their own Force DC can be forced. |
+| Master keys | none | A window choosing the world's master keys: key items that unlock and lock every door and container in the world. A scene's and a level's are set in the scene's settings. |
 | Default Pick DC | 15 | Pick DC for a lock without its own. 0: only locks with their own can be picked. |
 | Door hit points | 15 | Hit points of a door without its own Breakable settings (wood, AC 15). 0: such doors can't be attacked. |
 | Door damage threshold | 5 | A hit dealing less does no damage to such a door. 0: none. |
-| A door at 0 hit points | Destroyed | Such a door at 0 HP: Destroyed (the door is deleted), or Unlocked (lock broken, spikes pulled, still shut). |
+| A door at 0 hit points | Destroyed | Such a door at 0 HP: Destroyed (the door is deleted), or Unlocked (lock broken, the bar or spikes removed, still shut). |
 | Chest hit points | 15 | Hit points of a container with a lock and no Breakable settings (wood, AC 15). 0: such containers can't be attacked. |
 | Chest damage threshold | 5 | A hit dealing less does no damage to such a container. 0: none. |
 | Drop a shield as a free object interaction (house rule) | off | Drop shield costs the object interaction instead of the Utilize action. |
@@ -344,7 +387,8 @@ checkbox; turning a part off clears its data when saved. Only the GM sees these 
 |---|---|---|
 | Hidden | any placeable | Find DC; Found with (skills from midi's allowed search skills; none: Perception). Shows the sides that found it. |
 | Access | any placeable except tokens | GM only; a range in feet that replaces each interaction's range for this object. |
-| Lock | door walls, container items (also from a ground container's tile, saved to its item) | State (containers only: closed, open, locked); DC Pick, Force; Key (item name or identifier); Spiked. Status lines: lock broken (Repair), jammed (Repair), spiked (Unspike), attempted by (Reset). |
+| Lock | door walls, container items (also from a ground container's tile, saved to its item) | State (containers only: closed, open, locked); DC Pick, Force; Key (the key items that open it, chosen by name); Barred or spiked, and (doors) Barred or spiked from: the side. Status lines: lock broken (Repair), jammed (Repair), barred or spiked (Release), attempted by (Reset). |
+| Master keys | scenes | Whole scene, and each level when there are several: the key items that open every door and container there. |
 | Trap | as Lock | DC Find, Disarm; Resets; Effect (drop an item: a feature with a save, damage or attack activity; none: a message only; an effect with an area, such as an emanation, is placed centred on the door or chest for a few seconds and catches every creature in it); Goes off when (Opened / Opened or tampered with); Level band (Automatic or Levels 1–4, 5–10, 11–16, 17–20); GM notes. Status: found by N sides, disarmed (Reset). |
 | Breakable | walls, tiles, container items (a ground container's tile saves to its item) | Material (Cloth, paper, rope AC 11; Crystal, glass, ice 13; Wood, bone 15; Stone 17; Iron, steel 19; Mithral 21; Adamantine 23; or Custom AC and hit points); Size (Tiny/Small/Medium/Large, fragile or resilient: 2–27 HP); under *More*: damage Threshold and Reduction, Reduced damage types (All or chosen), Immunities (none: poison and psychic), Resistances, Vulnerabilities, At 0 hit points (Broken open / Unlocked / Destroyed / Nothing). Status: Damaged x/y HP (Repair). |
 | Behaviour | walls, tiles, regions, lights, sounds, drawings, notes | A ready-made behaviour to add (*Add to its rules*); States (comma list) and Current state (not on doors); the rules' limits used on this object (Reset). |
@@ -393,15 +437,16 @@ doesn't hold isn't done and costs nothing. Rule limits are counted on the object
 
 - Item context menu on an actor sheet: *Send to…* (physical items, owner only, not in a compendium).
 - A locked carried container's sheet: a "{container} is locked." notice, with an *Interactions* button for players.
-- Wall, tile, region and other placeable configs, container item sheets: midi's *Midi QOL Interactions* settings
-  window gets this module's parts.
+- Wall, tile, region and other placeable configs, scene configs, container item sheets: midi's *Midi QOL Interactions*
+  settings window gets this module's parts.
+- Item sheets: the **Key** property on loot, tools, consumables, equipment and containers.
 - Regions: the behaviour type *Run its rules (Midi QOL World)*.
 
 ## GM-only controls
 
-- All object settings parts above, with their Repair, Unspike and Reset buttons.
+- All object settings parts above, with their Repair, Release and Reset buttons.
 - The control on each item on the ground: drag to move, click to open its sheet.
-- Alt-click on a spiked door's control opens it, spikes left in.
+- Alt-click on a barred or spiked door's control opens it, leaving it barred or spiked.
 - An object's Access part can make it GM only.
 - Dropping a sidebar or compendium item on the map (a player can drop only items they own).
 - Item Piles: the GM's clicks on a pile are Item Piles' own.

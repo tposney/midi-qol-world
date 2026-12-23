@@ -187,3 +187,24 @@ export function ammoRecovered(used: AmmoUsed, share: number, random: () => numbe
   }
   return out;
 }
+
+/** A lock's keys as stored: a list, or (older) one string of names separated by commas; each trimmed and lower-cased */
+export function keyList(stored: unknown): string[] {
+  const list = Array.isArray(stored) ? stored : typeof stored === "string" ? stored.split(",") : [];
+  return list.map(key => String(key).trim().toLowerCase()).filter(Boolean);
+}
+
+/** A scene's master keys: for the whole scene, and for each of its levels by level id */
+export interface SceneMasterKeys { scene?: unknown; levels?: { [levelId: string]: unknown } }
+
+/**
+ * The master keys of where a lock is: the world's, its scene's, and those of the levels it is on
+ * @param on the levels the lock is on; none: all of them (Foundry's meaning for a wall with no levels chosen)
+ * @param sceneLevels the scene's levels now (a deleted level's keys are left out)
+ */
+export function masterKeysAt(world: unknown, stored: SceneMasterKeys | undefined, on: readonly string[], sceneLevels: readonly string[]): string[] {
+  const levels = Object.entries(stored?.levels ?? {})
+    .filter(([id]) => sceneLevels.includes(id) && (!on.length || on.includes(id)))
+    .flatMap(([, keys]) => keyList(keys));
+  return [...new Set([...keyList(world), ...keyList(stored?.scene), ...levels])];
+}
