@@ -245,12 +245,11 @@ export function registerHiddenTests(quench: any) {
           assert.equal(secret.door, 1, "the secret door within 10 ft found: now a door");
         });
 
-        it("6.10 midi's Search item (Midi QOL Content) finds a secret door when Search is carried out by the creature's own item", async function (this: any) {
+        it("6.10 a creature's own Search item (check activities, as CPR's) finds a secret door when Search is carried out by the creature's own item", async function (this: any) {
           await testMessage("6.10", "search item: secret door");
-          if (!game.modules.get("midi-qol-content")?.active) return this.skip();
           this.timeout(40000);
-          const source = await fromUuid("Compendium.midi-qol-content.midiqol-sample-items.Item.epactSearch00000") as any;
-          const [item] = await me.actor.createEmbeddedDocuments("Item", [source.toObject()]);
+          const [item] = await me.actor.createEmbeddedDocuments("Item", [{ name: "Search (own)", type: "feat", system: { identifier: "search",
+            activities: { ownSearchPrc0000: { _id: "ownSearchPrc0000", type: "check", name: "Perception", activation: { type: "action" }, check: { associated: ["prc"] }, target: { affects: { type: "self" } } } } } }]);
           cleanup.push(() => me.actor.deleteEmbeddedDocuments("Item", [item.id]));
           await MQ().interactions.providers.set("midi-qol.search", "midi-qol.item");
           cleanup.push(() => MQ().interactions.providers.set("midi-qol.search", null));
@@ -260,7 +259,7 @@ export function registerHiddenTests(quench: any) {
           await MQ().economy.reset(me.actor, "action");
           const result = await MQ().interactions.run("midi-qol.search", me, undefined, { skill: "prc" });
           assert.isTrue(result.done, `the search ran (${result.reason ?? ""})`);
-          assert.equal(result.result?.activity?.id, "epActSearchprc00", "with the item's Perception check");
+          assert.equal(result.result?.activity?.id, "ownSearchPrc0000", "with the item's Perception check");
           assert.isTrue(await waitFor(() => secret.door === 1, 5000), "the secret door found: now a door");
         });
 
