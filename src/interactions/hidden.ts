@@ -2,6 +2,7 @@ import type { InteractionTarget, SearchCandidate, SearchablesContributor } from 
 import { interactionsOn, MODULE_ID } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { accessOf, partOf, partPath } from "./record.js";
+import { groundItem } from "../ground.js";
 
 /*
  * M9 stage 1 (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 3c): what midi's Search finds among
@@ -40,6 +41,21 @@ export function revealChanges(doc: Placeable, disposition: number): Record<strin
   return changes;
 }
 
+/** What an item shows of itself: its name and description, an unidentified item's what it admits to */
+function shown(item: Item.Implementation): { name: string, description: string } {
+  const system = item.system as { identified?: boolean, unidentified?: { name?: string, description?: string }, description?: { value?: string } };
+  if (system.identified === false) return { name: system.unidentified?.name || item.name, description: system.unidentified?.description ?? "" };
+  return { name: item.name, description: system.description?.value ?? "" };
+}
+
+/** A found item on the ground: a card of its own (picture, name, description), from the finder */
+async function foundItemCard(item: Item.Implementation, finder: TokenDocument.Implementation) {
+  const { name, description } = shown(item);
+  const escape = foundry.utils.escapeHTML;
+  await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token: finder as TokenDocument.Stored }),
+    content: `<h3><img src="${escape(item.img ?? "")}" width="32" height="32" alt=""> ${escape(name)}</h3>${description}` });
+}
+
 /**
  * Hidden placeables (every placeable may be searchable, depending on its DC; user, 2026-11-29), so a token, tile,
  * drawing, light, sound, note, region or wall that carries a search part in its record (record.ts: `{ dc, skills? }`) and is still
@@ -56,15 +72,17 @@ const hiddenPlaceables: SearchablesContributor = {
       for (const doc of collection?.contents ?? []) {
         const flag = searchFlag(doc);
         if (typeof flag?.dc !== "number" || doc === (searcher as unknown) || !stillHidden(doc, searcher.disposition)) continue;
+        const item = groundItem(doc);
         out.push({
           id: doc.uuid,
-          label: (doc instanceof TokenDocument && doc.name) || game.i18n?.localize(doc instanceof WallDocument ? `${MODULE_ID}.Search.secretDoor` : `${MODULE_ID}.Search.something`) || "something",
+          label: (doc instanceof TokenDocument && doc.name) || (item && shown(item).name) || game.i18n?.localize(doc instanceof WallDocument ? `${MODULE_ID}.Search.secretDoor` : `${MODULE_ID}.Search.something`) || "something",
           dc: flag.dc, skills: flag.skills?.length ? flag.skills : ["prc"],
           target: doc as unknown as InteractionTarget, kind: MidiQOL.interactions.targetKind(searcher, doc as unknown as InteractionTarget),
           found: async (finder: TokenDocument.Implementation, total: number) => {
             const changes = revealChanges(doc, finder.disposition);
             if (doc.isOwner) await (doc as unknown as { update(changes: object): Promise<unknown> }).update(changes);
             else await asGM("revealSearchFind", { uuid: doc.uuid, disposition: finder.disposition });
+            if (item) await foundItemCard(item, finder);
             Hooks.callAll("midi-qol-world.searchFound", doc, finder, total);
           }
         });

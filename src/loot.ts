@@ -1,4 +1,4 @@
-import { LOOT_IN_SIGHT_INTERACTION, LOOT_INTERACTION, LOOT_SERVICE, MODULE_ID, PILE_KIND, PROVIDERS, setting, t } from "./constants.js";
+import { inStartedCombat, LOOT_IN_SIGHT_INTERACTION, LOOT_INTERACTION, LOOT_SERVICE, MODULE_ID, PILE_KIND, PROVIDERS, setting, t } from "./constants.js";
 import { isBody, lootOf, ownProvider, registerOwnProvider } from "./providers/own.js";
 import { isPile, itemPilesActive, itemPilesProvider, registerItemPilesHooks } from "./providers/itemPiles.js";
 import type { LootOptions, LootProvider } from "./types.js";
@@ -24,23 +24,27 @@ export function defineLootService(services: typeof MidiQOL.services) {
 
 /** What Loot acts on: a pile, or a body (a defeated or unconscious creature) */
 const lootable = (token: TokenDocument.Implementation) => isPile(token) || (!!token.actor && isBody(token.actor));
-/** A body with nothing to take isn't worth a place in the list (a pile is Item Piles' to judge) */
+/** Whether there is something to take (a pile is Item Piles' to judge) */
 function hasLoot(token: TokenDocument.Implementation) {
   if (isPile(token)) return true;
   const { items, currency } = lootOf(token.actor!);
   return items.length > 0 || Object.values(currency).some(n => n > 0);
 }
 
-/** Everything the subject can loot now: what Loot is offered on, with something to take, within Loot's reach rule (the GM's row) */
+/**
+ * Everything the subject can loot now: what Loot is offered on, within Loot's reach rule (the GM's row). Those with
+ * something to take come first; one with nothing left is listed too, so it reads as looted, not as overlooked
+ */
 export function lootTargets(subject: TokenDocument.Implementation): TokenDocument.Implementation[] {
   const { interactions } = globalThis.MidiQOL;
   const actors = new Set<Actor.Implementation | null>([subject.actor]);
-  return (subject.parent?.tokens.contents ?? []).filter(token => {
-    if (token === subject || token.hidden || actors.has(token.actor) || !lootable(token) || !hasLoot(token)) return false;
+  const reached = (subject.parent?.tokens.contents ?? []).filter(token => {
+    if (token === subject || token.hidden || actors.has(token.actor) || !lootable(token)) return false;
     if (interactions.reach.reason(LOOT_INTERACTION, subject, token, interactions.targetKind(subject, token) ?? "creature")) return false;
     actors.add(token.actor);
     return true;
   });
+  return [...reached.filter(hasLoot), ...reached.filter(token => !hasLoot(token))];
 }
 
 /** Looting is one process whatever chose the targets: the provider loots them for the subject */
@@ -63,11 +67,12 @@ export function registerLoot() {
     available,
     run: ({ subject, target, options }) => loot(subject, [target as TokenDocument.Implementation], options as LootOptions)
   });
-  // The same looting with the targets chosen for the looter: everything Loot reaches (its row decides, so it has none)
+  // The same looting with the targets chosen for the looter: everything Loot reaches (its row decides, so it has none).
+  // Not in a fight: there a body is looted one at a time
   midi.interactions.register(LOOT_IN_SIGHT_INTERACTION, {
     label: `${MODULE_ID}.Loot.inSight`, hint: `${MODULE_ID}.Loot.inSightHint`, icon: "fa-solid fa-sack",
     targets: "self", reachSetting: false, cost: { action: 1 },
-    relevant: ({ subject }) => setting("loot") && setting("lootInSight") && lootTargets(subject).length > 0,
+    relevant: ({ subject }) => setting("loot") && setting("lootInSight") && !inStartedCombat(subject) && lootTargets(subject).some(hasLoot),
     available,
     run: ({ subject, options }) => loot(subject, lootTargets(subject), options as LootOptions)
   });

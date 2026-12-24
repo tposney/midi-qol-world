@@ -89,11 +89,12 @@ character at 0 HP among them) or an Item Piles pile.
   client moves them and a chat message says what was taken.
 
 With *Loot everything in sight* on, a creature is also offered *Loot in sight* on itself. It is the same looting with
-the targets chosen for the looter: every pile and every defeated or unconscious creature with something to take that
-Loot reaches (its range and sight: the Loot row of *Interaction reach* in this module's settings or on midi's
-Interactions tab; raise the range there to loot a room).
+the targets chosen for the looter: every pile and every defeated or unconscious creature that Loot reaches (its range
+and sight: the Loot row of *Interaction reach* in this module's settings or on midi's Interactions tab; raise the range
+there to loot a room). It is offered while one of them has something to take; one with nothing left is still listed,
+after the others, with "Nothing to take."
 Hidden tokens are left out. The module's window then has a part for each of them; Item Piles opens its window for each.
-In combat the whole of it takes the action.
+It is not offered to a creature in a combat that has started: there, Loot takes one body at a time.
 
 In the module's window a looter that is a member of a group (dnd5e's group actors, the party among them) chooses who
 gets it: itself, or one of its groups, whose inventory then gets the items and coins. The chat message names the group.
@@ -267,6 +268,51 @@ object lists (Perception when none), meeting the DC finds it: hidden things are 
 and the finder's side is recorded. Objects the creature's side hasn't found get no canvas control. The hook
 `midi-qol-world.searchFound` lets a module do more.
 
+A found item on the ground (a tile of the module's, given a find DC) is named in what the search found, and gets a
+chat card of its own with its picture and description (an unidentified item's unidentified name and description).
+Anything else found is "something hidden" or "a secret door".
+
+#### Searching out of combat takes time
+
+With *Searching out of combat takes time* on, a Search made out of combat rolls no check at once. The rules put about
+10 minutes on searching a room and about a minute on each further attempt at something, so Search becomes a search
+that goes on:
+
+- The searcher gets the **Searching** status for *A search takes (minutes)*, 10 by default. It shows on the token and
+  among the sheet's temporary effects with its time left.
+- For each minute of it that passes, the searcher makes a check with each skill allowed for searching, and what a
+  check finds within Search's reach, from where the searcher stands then, is found then. The checks are made unseen
+  (no check message): a find is announced, a minute that finds nothing says nothing. Advancing the clock ten minutes
+  at once makes the ten checks together.
+- When the time is up a line says the searcher has finished searching.
+- Over 10 minutes that is very likely to find anything a roll of 15 would (97%), likely for 18 (80%) and less than even
+  for something needing a 20 (40%). The first check comes after the first minute, so searching again and again gains
+  nothing over searching on.
+
+**Search thoroughly** (take 20) is offered beside it, wherever interactions are listed (the Token HUD's Interactions,
+midi's hub Actions tab, other HUDs). The searcher is **Searching thoroughly** for *A thorough search takes (minutes)*,
+20 by default, and makes no check: when the whole time has passed it finds everything a 20 on the die would find, 20
+plus the skill's bonus (advantage and disadvantage change nothing). Twice the time, and certain.
+
+For both:
+
+- The searcher moving, or taking an action or a bonus action (an item's use or an interaction, starting the other kind
+  of search included), ends the search at once, with no warning: it has gone off to do something else. Reactions
+  don't.
+- A fight starting, or the searcher being added to one, ends it too. Deleting the effect ends it too. What a search found before then
+  stays found; a thorough search ended early finds nothing.
+- Time passes as the world's clock is advanced (the GM, a calendar module, a rest). Several characters who start
+  searching together finish together: the time passes once.
+
+In combat Search is unchanged: the action, with a check, and no thorough search. Off: Search rolls a check every time.
+
+Each search is an ordinary effect that says all of this itself: its duration, the special durations *Combat Starts*,
+*Joins Combat*, *Turn Action*, *Bonus Action* and *Is Moved*, *Expiry Mode* Delete, and its own rules: for Searching
+`{ on: "timePassed", if: "event.minutes > 0", do: [{ type: "search", rolls: "@event.minutes" }] }` with
+`{ on: "ended", if: "event.expired", do: [{ type: "tell", to: "all", text: "Has finished searching." }] }`; for
+Searching thoroughly `{ on: "ended", if: "event.expired", do: [{ type: "search", take: "20" }] }`. Any other activity
+that takes time can be made the same way with other rules (see midi's rule recipes: *An activity that takes time*).
+
 ### Other creatures (pickpocketing)
 
 **Pick their pocket** is offered on another creature with hit points above 0, in two forms: coins or an item. The
@@ -360,7 +406,7 @@ GM-only limits are an object's Access part and the GM's own controls.
 | Id | Label | On | Range | Needs sight | Cost | Offered when |
 |---|---|---|---|---|---|---|
 | `loot` | Loot | a creature or a pile | 5 | yes | action | *Looting* on; the target is a pile, or defeated or unconscious |
-| `lootInSight` | Loot in sight | the creature itself | Loot's | Loot's | action | *Looting* and *Loot everything in sight* on; Loot reaches something with loot to take |
+| `lootInSight` | Loot in sight | the creature itself | Loot's | Loot's | action | *Looting* and *Loot everything in sight* on; not in a started combat; Loot reaches something with loot to take |
 | `pickUp` | Pick up | an item on the ground | 5 | yes | object | it has its item |
 | `take` | Take from it | a ground container | 5 | yes | object | the container is open |
 | `<holder>.open` | Open the door / Open | holder | 5 | no | object | closed; refused while barred or spiked |
@@ -407,6 +453,9 @@ All are world settings, in the module's settings.
 | Chest damage threshold | 5 | A hit dealing less does no damage to such a container. 0: none. |
 | Drop a shield as a free object interaction (house rule) | off | Drop shield costs the object interaction instead of the Utilize action. |
 | Send items to other characters | on | Adds *Send to…* to a physical item's right-click menu on its owner's sheet. |
+| Searching out of combat takes time | on | Out of combat, Search gives the Searching status in place of a check: a check for each minute that passes, finds shown as they are made. Search thoroughly (take 20) is offered too. Off: a check every time. |
+| A search takes (minutes) | 10 | How long Searching lasts. |
+| A thorough search takes (minutes) | 20 | How long Searching thoroughly lasts; at its end, what a 20 on the die finds. 0: not offered. |
 | Recover ammunition after a fight | on | Counts the ammunition each creature fires in a combat and gives part of it back when the combat is deleted. |
 | Ammunition recovered | 0.5 | The share of the ammunition fired that is found, rounded down (0 to 1). |
 | Say what ammunition was recovered | on | A chat message to the GM and the creature's owners listing what was found. |

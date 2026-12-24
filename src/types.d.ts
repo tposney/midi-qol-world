@@ -105,6 +105,9 @@ declare module "fvtt-types/configuration" {
     "midi-qol-world.ammoRecoveryShare": number;
     "midi-qol-world.ammoRecoveryMessage": boolean;
     "midi-qol-world.masterKeys": string[];
+    "midi-qol-world.searchTakesTime": boolean;
+    "midi-qol-world.searchMinutes": number;
+    "midi-qol-world.searchThoroughMinutes": number;
   }
   interface ModuleConfig {
     "midi-qol-world": { api: WorldApi };

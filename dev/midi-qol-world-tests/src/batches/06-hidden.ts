@@ -7,7 +7,7 @@
  * access; the canvas controls. actor1 starts 5 ft from Orc2, 20 ft from Orc1. Dice fixed with CONFIG.Dice.randomUniform;
  * rolls fast-forwarded.
  */
-import { api, testMessage, actor1Name, target1Name, target2Name, getToken, waitFor, createOrdered, settingsFor, player2, playerDo } from '../helpers.js';
+import { api, testMessage, actor1Name, target1Name, target2Name, getToken, waitFor, createOrdered, settingsFor, player2, playerDo, withSetting } from '../helpers.js';
 
 export function registerHiddenTests(quench: any) {
   quench.registerBatch(
@@ -51,6 +51,10 @@ export function registerHiddenTests(quench: any) {
       };
 
       describe("6. Hidden Things, Access and Canvas Control Tests", function (this: any) {
+        // Search as a check for the batch's tests; 6.20 and 6.21 are the search that takes time
+        let restoreSearch: () => Promise<unknown>;
+        before(async function (this: any) { restoreSearch = await withSetting("searchTakesTime", false); });
+        after(async function (this: any) { await restoreSearch(); });
         before(function (this: any) {
           const cs = MQ().configSettings();
           savedFastForward = [...(cs.gmAutoFastForward ?? [])];
@@ -85,6 +89,137 @@ export function registerHiddenTests(quench: any) {
           await search();
           assert.isFalse(tile.hidden, "a 20: found and shown");
           assert.include(tile.flags["midi-qol-world"].interactable.search.found, me.disposition, "the finder's side recorded");
+        });
+
+        it("6.23 a found item on the ground is named in what is found and gets a card of its own with its picture and description", async function (this: any) {
+          await testMessage("6.23", "search: found item card");
+          this.timeout(30000);
+          const [source] = await createOrdered(Item, null, [{ name: "Probe Gem 6.23", type: "loot", img: "icons/svg/chest.svg", system: { description: { value: "<p>A gem that hums faintly.</p>" } } }]);
+          cleanup.push(() => game.items!.get(source.id)?.delete());
+          const c = centre(far);
+          const uuid = await api().ground.drop({ itemUuid: source.uuid, sceneId: scene().id, x: c.x, y: c.y + 30 });
+          const tile: any = fromUuidSync(uuid);
+          cleanup.push(() => scene().tiles.get(tile.id)?.delete());
+          await tile.update({ "flags.midi-qol-world.interactable.search.dc": 12 });
+          assert.isTrue(tile.hidden, "given a find DC: hidden");
+          const before = new Set(game.messages!.map((m: any) => m.id));
+          CONFIG.Dice.randomUniform = () => 0.001;
+          await search();
+          assert.isFalse(tile.hidden, "found and shown");
+          const made = game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string);
+          const card = made.find(content => content.includes("A gem that hums faintly."));
+          assert.ok(card, "a card with the item's description");
+          assert.include(card!, "Probe Gem 6.23");
+          assert.include(card!, "icons/svg/chest.svg", "and its picture");
+          assert.ok(made.some(content => !content.includes("hums") && content.includes("Probe Gem 6.23")), "named in what the search found");
+          // An unidentified item: its unidentified name and description only, in the card and in what was found
+          const [secret] = await createOrdered(Item, null, [{ name: "Wand of Probing 6.23", type: "loot", img: "icons/svg/chest.svg",
+            system: { identified: false, description: { value: "<p>Its true power.</p>" }, unidentified: { name: "Odd Stick 6.23", description: "<p>A stick that feels odd.</p>" } } }]);
+          cleanup.push(() => game.items!.get(secret.id)?.delete());
+          const tile2: any = fromUuidSync(await api().ground.drop({ itemUuid: secret.uuid, sceneId: scene().id, x: c.x + 60, y: c.y + 30 }));
+          cleanup.push(() => scene().tiles.get(tile2.id)?.delete());
+          await tile2.update({ "flags.midi-qol-world.interactable.search.dc": 12 });
+          const seen = new Set(game.messages!.map((m: any) => m.id));
+          await search();
+          assert.isFalse(tile2.hidden, "the unidentified item found");
+          const said = game.messages!.filter((m: any) => !seen.has(m.id)).map((m: any) => m.content as string).join(" ");
+          assert.include(said, "Odd Stick 6.23");
+          assert.include(said, "A stick that feels odd.");
+          assert.notInclude(said, "Wand of Probing", "its real name isn't said");
+          assert.notInclude(said, "Its true power.", "nor its real description");
+        });
+
+        const searching = () => me.actor.effects.find((e: any) => e.statuses.has("searching"));
+        /** Searching takes time for the test, the world's clock put back after it */
+        const timedSearch = async (dcs = [5, 30]) => {
+          cleanup.push(await withSetting("searchTakesTime", true));
+          const time = game.time.worldTime;
+          cleanup.push(async () => { await searching()?.delete(); if (game.time.worldTime !== time) await game.time.advance(time - game.time.worldTime); });
+          const c = centre(far);
+          return create("Tile", dcs.map((dc, i) => ({ x: c.x - 25 + i * 60, y: c.y + 30, width: 50, height: 50, hidden: true, texture: { src: "icons/svg/chest.svg" },
+            flags: { "midi-qol-world": { interactable: { search: { dc } } } } })));
+        };
+
+        it("6.20 Search thoroughly (take 20): offered out of combat; no check, Searching thoroughly for 20 minutes ; when the time has passed, what a 20 on the die finds is found", async function (this: any) {
+          await testMessage("6.20", "thorough search (take 20)");
+          this.timeout(30000);
+          const bonus = me.actor.system.skills.prc.total;
+          const [easy, hard] = await timedSearch([20 + bonus, 21 + bonus]);
+          const thoroughly = () => me.actor.effects.find((e: any) => e.statuses.has("searchingThoroughly"));
+          cleanup.push(() => thoroughly()?.delete());
+          assert.ok(MQ().interactions.available(me, me).some((o: any) => o.id === "midi-qol-world.searchThorough"), "offered");
+          const messages = game.messages!.size;
+          await MQ().interactions.run("midi-qol-world.searchThorough", me, me);
+          const effect = thoroughly();
+          assert.ok(effect, "Searching thoroughly");
+          assert.equal(effect.type, "base", "an ordinary effect: listed on the sheet");
+          assert.equal(game.messages!.size, messages, "no check rolled");
+          assert.deepInclude(effect._source.duration, { value: 20, units: "minutes" });
+          await game.time.advance(19 * 60);
+          await settle(1200);
+          assert.ok(thoroughly(), "19 minutes: still searching");
+          assert.isTrue(easy.hidden, "nothing found yet");
+          await game.time.advance(60);
+          assert.ok(await waitFor(() => !easy.hidden, 5000), "20 minutes: the thing a 20 on the die finds is found");
+          assert.notOk(thoroughly(), "no longer searching");
+          assert.isTrue(hard.hidden, "one more on the DC: beyond take 20");
+          // A search in hand ends when the other kind is started
+          await search();
+          await MQ().interactions.run("midi-qol-world.searchThorough", me, me);
+          await settle(600);
+          assert.ok(thoroughly() && !searching(), "the thorough search took the search's place");
+        });
+
+        it("6.22 Search out of combat, a check each minute: no check at once, unseen checks as its minutes pass, a find shown when it is made, the search going on to its end, when a line says it has finished", async function (this: any) {
+          await testMessage("6.22", "search with a check each minute");
+          this.timeout(30000);
+          const [easy, hard] = await timedSearch();
+          await search();
+          assert.ok(searching(), "Searching");
+          await game.time.advance(30);
+          await settle(800);
+          const messages = game.messages!.size;
+          assert.isTrue(easy.hidden, "half a minute: no check yet");
+          await game.time.advance(150);
+          assert.ok(await waitFor(() => !easy.hidden, 5000), "3 minutes: the DC 5 thing found by one of 3 checks");
+          await settle(600);
+          assert.ok(searching(), "still searching");
+          assert.equal(game.messages!.size, messages + 1, "the find announced; no check messages");
+          await game.time.advance(7 * 60);
+          assert.ok(await waitFor(() => !searching(), 5000), "10 minutes: no longer Searching");
+          assert.ok(await waitFor(() => game.messages!.size === messages + 2, 5000), "one more message");
+          const finished: any = game.messages!.contents.at(-1);
+          assert.equal(finished.whisper.length, 0, "said to all");
+          assert.include(finished.content, "finished searching");
+          assert.isTrue(hard.hidden, "DC 30: not found");
+        });
+
+        it("6.21 a fight starting, or the searcher taking an action or moving, ends the search at once with nothing found", async function (this: any) {
+          await testMessage("6.21", "search interrupted");
+          this.timeout(40000);
+          const [easy] = await timedSearch();
+          await search();
+          assert.ok(searching(), "Searching");
+          const [combat] = await Combat.createDocuments([{ scene: scene().id, active: true }] as any);
+          cleanup.push(() => game.combats!.get((combat as any).id)?.delete());
+          await (combat as any).createEmbeddedDocuments("Combatant", [{ tokenId: me.id, sceneId: scene().id, actorId: me.actor.id }]);
+          assert.ok(await waitFor(() => !searching(), 5000), "joining a fight ends it");
+          await (combat as any).delete();
+          await settle(800);
+          assert.isTrue(easy.hidden, "nothing found");
+          // Taking an action: another Search ends the first (its time lost) and starts again
+          await search();
+          const first = searching().id;
+          await search();
+          await settle(600);
+          assert.ok(searching() && searching().id !== first, "the first search ended, a new one started");
+          assert.isTrue(easy.hidden, "nothing found by the interrupted one");
+          // Moving off: the search ends
+          const at = { x: me.x, y: me.y };
+          cleanup.push(() => me.update(at, { animate: false }));
+          await me.move({ x: at.x + scene().grid.size, y: at.y }, { animate: false });
+          assert.ok(await waitFor(() => !searching(), 5000), "moving ends it");
+          assert.isTrue(easy.hidden, "nothing found");
         });
 
         it("6.2 Search is held to its reach: a hidden thing behind a wall isn't found; its range row limits it; a secret door becomes a door", async function (this: any) {

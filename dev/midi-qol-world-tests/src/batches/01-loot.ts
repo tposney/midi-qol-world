@@ -180,6 +180,16 @@ export function registerLootTests(quench: any) {
                 assert.ok(offer, 'offered once Loot\'s range covers it');
                 assert.notOk(offer.reason, 'it can be done');
                 assert.notOk(lootOffer(me, corpse)?.reason, 'the targeted Loot too, under the same range');
+                // In a fight that has started it isn't offered (the targeted Loot is)
+                const [fight] = await Combat.createDocuments([{ scene: canvas.scene.id, active: true }]);
+                cleanup.push(() => game.combats.get(fight.id)?.delete());
+                await fight.createEmbeddedDocuments('Combatant', [{ tokenId: me.id, sceneId: canvas.scene.id, actorId: me.actor.id }]);
+                assert.ok(sightOffer(me), 'in the tracker, not started: offered');
+                await fight.startCombat();
+                assert.ok(await until(() => !sightOffer(me)), 'combat started: not offered');
+                assert.ok(lootOffer(me, corpse), 'the targeted Loot still is');
+                await fight.delete();
+                assert.ok(await until(() => !!sightOffer(me)), 'the fight over: offered again');
                 await game.settings.set(MOD, 'lootInSight', false);
                 assert.notOk(sightOffer(me), 'the setting off: not offered');
                 assert.ok(lootOffer(me, corpse), 'the setting off: the targeted Loot');
@@ -215,6 +225,13 @@ export function registerLootTests(quench: any) {
                 await wait(300);
                 assert.notInclude(bodies(), `${PREFIX}beyond`, 'not beyond Loot\'s range');
                 assert.ok(lootOffer(me, asleep), 'the targeted Loot is offered on an unconscious creature too');
+                // One with nothing left is still listed (it reads as looted, not overlooked), after those with something
+                const dead = canvas.scene.tokens.find((t: any) => t.name === `${PREFIX}dead`);
+                await dead.actor.deleteEmbeddedDocuments('Item', dead.actor.items.filter((i: any) => i.type !== 'weapon' || i.system.type.value !== 'natural').map((i: any) => i.id));
+                await dead.update({ 'delta.system.currency.gp': 0 });
+                assert.ok(await until(() => bodies()[1] === `${PREFIX}dead`), 'the emptied one is listed, last');
+                assert.deepEqual(bodies(), [`${PREFIX}asleep`, `${PREFIX}dead`]);
+                assert.ok(sightOffer(me), 'still offered: one of them has something');
             });
 
             it('1.8 Loot in sight: everything asked for is taken from each body in range', async function (this: any) {
