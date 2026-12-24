@@ -245,13 +245,15 @@ export function registerHiddenTests(quench: any) {
           assert.equal(secret.door, 1, "the secret door within 10 ft found: now a door");
         });
 
-        it("6.10 midi's Search item (Midi QOL Content) finds a secret door, and the Token HUD's Search uses it", async function (this: any) {
+        it("6.10 midi's Search item (Midi QOL Content) finds a secret door when Search is carried out by the creature's own item", async function (this: any) {
           await testMessage("6.10", "search item: secret door");
           if (!game.modules.get("midi-qol-content")?.active) return this.skip();
           this.timeout(40000);
           const source = await fromUuid("Compendium.midi-qol-content.midiqol-sample-items.Item.epactSearch00000") as any;
           const [item] = await me.actor.createEmbeddedDocuments("Item", [source.toObject()]);
           cleanup.push(() => me.actor.deleteEmbeddedDocuments("Item", [item.id]));
+          await MQ().interactions.providers.set("midi-qol.search", "midi-qol.item");
+          cleanup.push(() => MQ().interactions.providers.set("midi-qol.search", null));
           const p = centre(me);
           const [secret] = await create("Wall", [{ c: [p.x + 75, p.y - 50, p.x + 75, p.y + 50], door: 2, flags: { "midi-qol-world": { interactable: { search: { dc: 10 } } } } }]);
           dice(0.001);
