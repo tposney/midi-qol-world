@@ -108,7 +108,7 @@ export async function sendItem(item: Item.Implementation, to?: Actor.Implementat
 }
 
 export function registerSend() {
-  registerGMHandler("sendItem", gmSend);
+  registerGMHandler("sendItem", gmSend, { moves: true });
   Hooks.on("dnd5e.getItemContextOptions", (item, options) => {
     if (!setting("sendItems") || !(item.parent instanceof Actor) || !isPhysical(item) || !item.isOwner || item.pack) return;
     options.push({ label: `${MODULE_ID}.Send.label`, icon: "fa-solid fa-hand-holding-hand", group: "action", onClick: () => void sendItem(item) });

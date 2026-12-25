@@ -156,16 +156,17 @@ export function registerGround() {
     relevant: ({ target }) => isGroundContainer(target) && containerState(target) === "open",
     run: async ({ subject, target, options }) => {
       const container = groundItem(target)!;
+      const contents = async () => ({ items: await contentsOf(container), currency: physical(container).currency });
       const choice = options.items !== undefined ? { itemIds: options.items as string[] | "all", currency: (options.currency ?? "all") as Coins | "all" }
-        : await chooseToTake(t("Ground.takeTitle", { container: container.name }), await contentsOf(container), physical(container).currency);
+        : await chooseToTake(t("Ground.takeTitle", { container: container.name }), { ...await contents(), now: contents });
       if (!choice) return false;
       const taken = await asGM<Taken>("takeFrom", { subjectUuid: subject.uuid, tileUuid: target!.uuid, itemIds: choice.itemIds, currency: choice.currency });
       await reportTaken(subject, container.name, taken);
     }
   });
-  registerGMHandler("drop", function (this: SocketContext, data: DropRequest) { return drop(data, requester(this)); });
-  registerGMHandler("pickUp", function (this: SocketContext, data: PickUpRequest) { return pickUp(data, requester(this)); });
-  registerGMHandler("takeFrom", function (this: SocketContext, data: TakeFromRequest) { return takeFrom(data, requester(this)); });
+  registerGMHandler("drop", function (this: SocketContext, data: DropRequest) { return drop(data, requester(this)); }, { moves: true });
+  registerGMHandler("pickUp", function (this: SocketContext, data: PickUpRequest) { return pickUp(data, requester(this)); }, { moves: true });
+  registerGMHandler("takeFrom", function (this: SocketContext, data: TakeFromRequest) { return takeFrom(data, requester(this)); }, { moves: true });
   Hooks.on("dropCanvasData", (canvas, data) => onDropCanvasData(canvas, data));
   // A container's lock and trap: tabs in its Midi QOL settings
   const { registerPart, parts: ORDER } = MidiQOL.genericActions.config;

@@ -74,7 +74,7 @@ export function registerItemDrop() {
     const token = fromUuidSync(tokenUuid) as TokenDocument.Implementation | null;
     const item = fromUuidSync(itemUuid);
     return token && item instanceof Item ? dropHere(token, item) : undefined;
-  });
+  }, { moves: true });
   MidiQOL.services.register("itemDrop", `${MODULE_ID}.ground`, {
     drop: async (items: Item.Implementation[], holder: Holder) => {
       if (!holder.token?.parent) return MidiQOL.items.letGo(items, holder);

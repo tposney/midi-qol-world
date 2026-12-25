@@ -43,8 +43,12 @@ export async function moveCurrency(from: Actor.Implementation | Item.Implementat
   return coins;
 }
 
-/** What one owner (a body, a container) offers in the take window; `name` heads its part when there are several */
-export interface TakeSource { name?: string; items: Item.Implementation[]; currency: Coins | undefined }
+interface TakeContent { items: Item.Implementation[]; currency: Coins | undefined }
+/**
+ * What one owner (a body, a container) offers in the take window; `name` heads its part when there are several.
+ * `now`: what it holds now, so the open window drops what someone else has taken meanwhile
+ */
+export interface TakeSource extends TakeContent { name?: string; now?: () => TakeContent | Promise<TakeContent> }
 
 function sourceContent({ name, items, currency }: TakeSource, index: number) {
   const rows = items.map(item => {
@@ -72,6 +76,24 @@ export async function chooseFromSources(title: string, sources: TakeSource[], de
   // Who gets it, when there is a choice (the looter, its groups): the first by default
   const to = destinations.length > 1 ? `<div class="form-group"><label>${esc(t("Send.to"))}</label><select name="to">
     ${destinations.map(actor => `<option value="${actor.uuid ?? ""}">${esc(actor.name)}</option>`).join("")}</select></div>` : "";
+  // While it is open, what is gone from a source goes from its part: its rows, and its coins down to what is left
+  let element: HTMLElement | undefined;
+  const prune = async () => {
+    for (const [index, source] of sources.entries()) {
+      const part = element?.querySelector(`[data-source="${index}"]`);
+      const now = part && await source.now?.();
+      if (!part || !now) continue;
+      const ids = new Set(now.items.map(item => item.id));
+      for (const input of part.querySelectorAll<HTMLInputElement>("input[name='item']")) if (!ids.has(input.value)) input.closest("label")?.remove();
+      for (const input of part.querySelectorAll<HTMLInputElement>("input[name^='coin.']")) {
+        const left = Number(now.currency?.[input.name.slice(5) as keyof Coins]) || 0;
+        input.max = String(left);
+        input.value = String(Math.min(Number(input.value) || 0, left));
+        if (input.nextElementSibling) input.nextElementSibling.textContent = `/ ${left}`;
+      }
+    }
+  };
+  const watched = (["deleteItem", "updateItem", "updateActor"] as const).map(name => [name, Hooks.on(name, () => void prune())] as const);
   const choice = await foundry.applications.api.DialogV2.wait({
     window: { title, icon: "fa-solid fa-sack" },
     classes: ["midi-qol-world-loot-dialog"],
@@ -94,6 +116,7 @@ export async function chooseFromSources(title: string, sources: TakeSource[], de
       { action: "cancel", label: t("Loot.cancel"), icon: "fa-solid fa-xmark" }
     ],
     render: (_event, dialog) => {
+      element = dialog.element;
       // Nothing is chosen until ticked; all / none tick every item and set every coin to all of it or none
       for (const button of dialog.element.querySelectorAll<HTMLButtonElement>("[data-select]")) button.addEventListener("click", () => {
         const all = button.dataset.select === "all";
@@ -107,13 +130,13 @@ export async function chooseFromSources(title: string, sources: TakeSource[], de
       }
     },
     rejectClose: false
-  });
+  }).finally(() => { for (const [name, id] of watched) Hooks.off(name, id); });
   return Array.isArray(choice) ? choice as TakeChoice[] : undefined;
 }
 
 /** The window choosing what to take from one owner: { itemIds, currency }, or undefined when left */
-export async function chooseToTake(title: string, items: Item.Implementation[], currency: Coins | undefined, destinations: Actor.Implementation[] = []): Promise<TakeChoice | undefined> {
-  return (await chooseFromSources(title, [{ items, currency }], destinations))?.[0];
+export async function chooseToTake(title: string, source: TakeSource, destinations: Actor.Implementation[] = []): Promise<TakeChoice | undefined> {
+  return (await chooseFromSources(title, [source], destinations))?.[0];
 }
 
 /** "X loots Y: a, b, 5 gp." (`toName`: "X loots Y for the party: ...") */

@@ -61,7 +61,7 @@ async function takeFromSocket(this: SocketContext, data: TakeRequest): Promise<T
 }
 
 export function registerOwnProvider() {
-  registerGMHandler("take", takeFromSocket);
+  registerGMHandler("take", takeFromSocket, { moves: true });
 }
 
 export const ownProvider: LootProvider = {
@@ -80,7 +80,7 @@ export const ownProvider: LootProvider = {
       // The bodies are ringed while the window is open, the one under the pointer brighter
       const rings = globalThis.MidiQOL.highlightTokens(bodies.flatMap(target => target.object ?? []));
       try {
-        choices = await chooseFromSources(title, bodies.map(target => ({ name: target.name, ...lootOf(target.actor!) })), lootDestinations(looter),
+        choices = await chooseFromSources(title, bodies.map(target => ({ name: target.name, ...lootOf(target.actor!), now: () => lootOf(target.actor!) })), lootDestinations(looter),
           index => rings.setActive(index === undefined ? undefined : bodies[index].object ?? undefined));
       } finally {
         rings.remove();
@@ -93,6 +93,8 @@ export const ownProvider: LootProvider = {
       const { itemIds, currency, to } = choices[index];
       if (Array.isArray(itemIds) && !itemIds.length && currency !== "all" && !Object.values(currency).some(n => n > 0)) continue;
       const taken = await asGM<Taken>("take", { subjectUuid: subject.uuid, targetUuid: target.uuid, itemIds, currency, toUuid: to });
+      // Someone else took it meanwhile: said, and not done for this body
+      if (!taken.items.length && !Object.keys(taken.currency).length) { ui.notifications?.info(`${target.name}: ${t("Loot.nothing")}`); continue; }
       await reportTaken(subject, target.name, taken, forName(looter, to));
       done = true;
     }

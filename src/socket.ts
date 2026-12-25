@@ -15,9 +15,20 @@ declare const socketlib: { registerModule(moduleId: string): ModuleSocket };
 const handlers = new Map<string, Handler>();
 let socket: ModuleSocket | undefined;
 
-export function registerGMHandler<D>(name: string, fn: (this: SocketContext, data: D) => unknown) {
-  handlers.set(name, fn as Handler);
-  socket?.register(name, fn as Handler);
+// Requests that move items or coins run one at a time on the GM: each reads what is there, then writes, so two
+// overlapping (two looters taking from one body, or giving to one party) would both take it, or lose one's coins
+let moves: Promise<unknown> = Promise.resolve();
+const oneAtATime = (fn: Handler): Handler => function (this: SocketContext, ...args: unknown[]) {
+  const run = moves.then(() => fn.apply(this, args));
+  moves = run.catch(() => undefined);
+  return run;
+};
+
+/** `moves`: the handler moves items or coins, so it waits for the moves before it (never call one from another) */
+export function registerGMHandler<D>(name: string, fn: (this: SocketContext, data: D) => unknown, { moves = false }: { moves?: boolean } = {}) {
+  const handler = moves ? oneAtATime(fn as Handler) : fn as Handler;
+  handlers.set(name, handler);
+  socket?.register(name, handler);
 }
 
 /** Registers with socketlib: at once when it is ready already (it is readied in its own init, before this module's) */

@@ -485,6 +485,37 @@ export function registerGroundTests(quench: any) {
                 assert.ok(mine('Knife'), 'no token: kept');
                 assert.isFalse(mine('Knife').system.equipped, 'unequipped');
             });
+            it('2.17 the open Take window follows the chest: contents taken meanwhile go from it, coins drop to what is left, other ticks stay', async function (this: any) {
+                await testMessage('2.17', 'the open Take window follows the chest');
+                this.timeout(30000);
+                const tile = await dropBeside(await chest({ state: 'open' }));
+                const placed = ground().groundItem(tile);
+                assert.ok(await until(() => offer(tile, TAKE)), 'open: Take offered');
+                const running = MidiQOL.genericActions.run(TAKE, me, tile);
+                const dialog = await until(() => openApp('.midi-qol-world-loot'));
+                assert.ok(dialog, 'the Take window');
+                // The dropped chest is a copy with copies of its contents: those are the ones listed
+                const contents = [...await placed.system.contents];
+                const [gem, rope] = ['Gem', 'Rope'].map(name => contents.find((i: any) => i.name === `${PREFIX}${name}`));
+                const row = (item: any) => dialog.element.querySelector(`input[name='item'][value='${item.id}']`);
+                const gold = () => dialog.element.querySelector("input[name='coin.gp']");
+                assert.ok(row(gem) && row(rope), 'both contents listed');
+                row(rope).checked = true;
+                gold().value = '25';
+                // Taken by someone else meanwhile, as the GM's take does it: the gem gone, 20 of the 30 gp gone
+                await Item.deleteDocuments([gem.id]);
+                await placed.update({ 'system.currency.gp': 10 });
+                assert.ok(await until(() => !row(gem)), 'the gem\'s row is gone');
+                assert.ok(await until(() => gold().max === '10'), 'the gold is down to the 10 left');
+                assert.equal(gold().value, '10', 'the amount asked for is capped at what is left');
+                assert.isTrue(row(rope).checked, 'the rope is still ticked');
+                const gp = me.actor.system.currency.gp;
+                dialog.element.querySelector('[data-action="take"]').click();
+                await running;
+                assert.ok(await until(() => mine('Rope')), 'the rope taken');
+                assert.equal(me.actor.system.currency.gp, gp + 10, 'the last 10 gp taken');
+                assert.equal(placed.system.currency.gp, 0, 'none left in the chest');
+            });
         });
     }, { displayName: 'Midi QOL World 2. Items on the Ground Tests' });
 }

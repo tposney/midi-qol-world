@@ -352,6 +352,59 @@ export function registerLootTests(quench: any) {
                 assert.equal(me.actor.items.filter((i: any) => i.name === `${PREFIX}Sword`).length, 1, 'nothing more on the looter');
             });
 
+            it('1.13 two takes from one body at once: each thing is taken once, and the one who came second is told nothing is left', async function (this: any) {
+                await testMessage('1.13', 'two takes at once');
+                this.timeout(30000);
+                await game.settings.set(MOD, 'loot', true);
+                await game.settings.set(MOD, 'lootProvider', 'midi-qol-world.own');
+                const corpse = await body();
+                const gp = me.actor.system.currency.gp;
+                const results = await Promise.all([
+                    MidiQOL.genericActions.run(LOOT, me, corpse, { items: 'all' }),
+                    MidiQOL.genericActions.run(LOOT, me, corpse, { items: 'all' })
+                ]);
+                await wait(500);
+                const count = (name: string) => me.actor.items.filter((i: any) => i.name === `${PREFIX}${name}`).length;
+                assert.deepEqual([count('Sword'), count('Bag'), count('Gem')], [1, 1, 1], 'one sword, one bag, one gem: nothing taken twice');
+                assert.equal(me.actor.system.currency.gp, gp + 12, 'the 12 gp taken once');
+                assert.equal(corpse.actor.system.currency.gp, 0, 'none left on the body');
+                assert.equal(results.filter((r: any) => r.done).length, 1, 'one take done, the other not (nothing was left)');
+            });
+
+            it('1.14 the open window follows the body: what someone else takes goes from it, coins drop to what is left, other ticks stay', async function (this: any) {
+                await testMessage('1.14', 'the open window follows the body');
+                this.timeout(30000);
+                await game.settings.set(MOD, 'loot', true);
+                await game.settings.set(MOD, 'lootProvider', 'midi-qol-world.own');
+                const corpse = await body();
+                const running = MidiQOL.genericActions.run(LOOT, me, corpse);
+                const dialog = await until(() => openApp('.midi-qol-world-loot'));
+                assert.ok(dialog, 'the loot window');
+                const id = (name: string) => corpse.actor.items.find((i: any) => i.name === `${PREFIX}${name}`)?.id;
+                const [swordId, bagId] = [id('Sword'), id('Bag')];
+                const row = (itemId: string) => dialog.element.querySelector(`input[name='item'][value='${itemId}']`);
+                const gold = () => dialog.element.querySelector("input[name='coin.gp']");
+                row(bagId).checked = true;
+                gold().value = '10';
+                // Someone else takes the sword and 8 of the 12 gp (put back as they were afterwards)
+                const other = doc('actor2').actor;
+                const theirGold = other.system.currency.gp;
+                cleanup.push(async () => {
+                    const theirs = other.items.filter((i: any) => i.name.startsWith(PREFIX)).map((i: any) => i.id);
+                    if (theirs.length) await other.deleteEmbeddedDocuments('Item', theirs);
+                    await other.update({ 'system.currency.gp': theirGold });
+                });
+                await api().loot.take({ subjectUuid: doc('actor2').uuid, targetUuid: corpse.uuid, itemIds: [swordId], currency: { gp: 8 } });
+                assert.ok(await until(() => !row(swordId)), 'the sword\'s row is gone');
+                assert.ok(await until(() => gold().max === '4'), 'the gold is down to the 4 left');
+                assert.equal(gold().value, '4', 'the amount asked for is capped at what is left');
+                assert.isTrue(row(bagId).checked, 'the bag is still ticked');
+                dialog.element.querySelector('[data-action="take"]').click();
+                assert.isTrue((await running).done);
+                assert.ok(await until(() => mine('Bag')), 'the bag taken');
+                assert.equal(corpse.actor.system.currency.gp, 0, 'the last 4 gp taken');
+            });
+
             it('1.12 Generic action reach in the module\'s settings: its generic actions\' rows (lock actions one per group), saved to midi\'s rule; a row put back to its default is no longer stored', async function (this: any) {
                 await testMessage('1.12', 'Generic action reach window');
                 this.timeout(30000);

@@ -112,7 +112,7 @@ async function pickpocket(c: GenericActionContext) {
 }
 
 export function registerPickpocket() {
-  registerGMHandler("pickpocket", gmPickpocket);
+  registerGMHandler("pickpocket", gmPickpocket, { moves: true });
   MidiQOL.genericActions.register(PICKPOCKET, {
     label: `${MODULE_ID}.Pickpocket.label`, icon: "fa-solid fa-hand-holding-dollar", targets: "creature", range: 5, priority: 15,
     cost: { action: 1 },
