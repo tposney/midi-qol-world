@@ -1,7 +1,7 @@
 /**
  * 6 - Hidden Things, Access and Canvas Control Tests (from midi-qol-tests 198.4 to 198.10; M9 stage 1)
  *
- * What the module gives midi's Search and interactions: placeables with a find DC (a hidden tile, a secret door) found
+ * What the module gives midi's Search and generic actions: placeables with a find DC (a hidden tile, a secret door) found
  * under Search's reach rule and with the chosen skill, beside a module's own contributor; the shared lock and trap model
  * on a module's chest whose data is on a container item; the find DC fields in a placeable's config; an object's own
  * access; the canvas controls. actor1 starts 5 ft from Orc2, 20 ft from Orc1. Dice fixed with CONFIG.Dice.randomUniform;
@@ -45,7 +45,7 @@ export function registerHiddenTests(quench: any) {
       // A search costs an action in a running combat (the world may have one with actor1 in it): each starts with its action
       const search = async (options: any = {}) => {
         await MQ().economy.reset(me.actor, "action");
-        const result = await MQ().interactions.run("midi-qol.search", me, undefined, options);
+        const result = await MQ().genericActions.run("midi-qol.search", me, undefined, options);
         assert.isTrue(result.done, `the search ran (${result.reason ?? ""})`);
         await settle(600);
       };
@@ -147,9 +147,9 @@ export function registerHiddenTests(quench: any) {
           const [easy, hard] = await timedSearch([20 + bonus, 21 + bonus]);
           const thoroughly = () => me.actor.effects.find((e: any) => e.statuses.has("searchingThoroughly"));
           cleanup.push(() => thoroughly()?.delete());
-          assert.ok(MQ().interactions.available(me, me).some((o: any) => o.id === "midi-qol-world.searchThorough"), "offered");
+          assert.ok(MQ().genericActions.available(me, me).some((o: any) => o.id === "midi-qol-world.searchThorough"), "offered");
           const messages = game.messages!.size;
-          await MQ().interactions.run("midi-qol-world.searchThorough", me, me);
+          await MQ().genericActions.run("midi-qol-world.searchThorough", me, me);
           const effect = thoroughly();
           assert.ok(effect, "Searching thoroughly");
           assert.equal(effect.type, "base", "an ordinary effect: listed on the sheet");
@@ -165,7 +165,7 @@ export function registerHiddenTests(quench: any) {
           assert.isTrue(hard.hidden, "one more on the DC: beyond take 20");
           // A search in hand ends when the other kind is started
           await search();
-          await MQ().interactions.run("midi-qol-world.searchThorough", me, me);
+          await MQ().genericActions.run("midi-qol-world.searchThorough", me, me);
           await settle(600);
           assert.ok(thoroughly() && !searching(), "the thorough search took the search's place");
         });
@@ -235,8 +235,8 @@ export function registerHiddenTests(quench: any) {
           for (const undo of cleanup.splice(1).reverse()) await undo();
           await settle(300);
           dice(0.001);
-          await MQ().interactions.reach.set("midi-qol.search", { range: 10 });
-          cleanup.push(() => MQ().interactions.reach.set("midi-qol.search", null));
+          await MQ().genericActions.reach.set("midi-qol.search", { range: 10 });
+          cleanup.push(() => MQ().genericActions.reach.set("midi-qol.search", null));
           await search();
           assert.isTrue(tile.hidden, "20 ft away with a 10 ft search: not found");
           const p = centre(me);
@@ -251,13 +251,13 @@ export function registerHiddenTests(quench: any) {
           const [item] = await me.actor.createEmbeddedDocuments("Item", [{ name: "Search (own)", type: "feat", system: { identifier: "search",
             activities: { ownSearchPrc0000: { _id: "ownSearchPrc0000", type: "check", name: "Perception", activation: { type: "action" }, check: { associated: ["prc"] }, target: { affects: { type: "self" } } } } } }]);
           cleanup.push(() => me.actor.deleteEmbeddedDocuments("Item", [item.id]));
-          await MQ().interactions.providers.set("midi-qol.search", "midi-qol.item");
-          cleanup.push(() => MQ().interactions.providers.set("midi-qol.search", null));
+          await MQ().genericActions.providers.set("midi-qol.search", "midi-qol.item");
+          cleanup.push(() => MQ().genericActions.providers.set("midi-qol.search", null));
           const p = centre(me);
           const [secret] = await create("Wall", [{ c: [p.x + 75, p.y - 50, p.x + 75, p.y + 50], door: 2, flags: { "midi-qol-world": { interactable: { search: { dc: 10 } } } } }]);
           dice(0.001);
           await MQ().economy.reset(me.actor, "action");
-          const result = await MQ().interactions.run("midi-qol.search", me, undefined, { skill: "prc" });
+          const result = await MQ().genericActions.run("midi-qol.search", me, undefined, { skill: "prc" });
           assert.isTrue(result.done, `the search ran (${result.reason ?? ""})`);
           assert.equal(result.result?.activity?.id, "ownSearchPrc0000", "with the item's Perception check");
           assert.isTrue(await waitFor(() => secret.door === 1, 5000), "the secret door found: now a door");
@@ -307,16 +307,16 @@ export function registerHiddenTests(quench: any) {
             all: (scene: any) => scene.tiles.filter(isChest), source: (t: any) => fromUuidSync(t.flags.testW6.chest) }));
           const lock = () => chest.flags["midi-qol-world"].interactable.lock;
           const trap = () => chest.flags["midi-qol-world"].interactable.trap;
-          const offered = () => MQ().interactions.available(me, tile).map((o: any) => o.id);
-          assert.includeMembers(offered(), ["testW6.chest.pick", "testW6.chest.findTrap"], JSON.stringify(MQ().interactions.available(me, tile)));
+          const offered = () => MQ().genericActions.available(me, tile).map((o: any) => o.id);
+          assert.includeMembers(offered(), ["testW6.chest.pick", "testW6.chest.findTrap"], JSON.stringify(MQ().genericActions.available(me, tile)));
           assert.notInclude(offered(), "testW6.chest.open", "locked: not opened");
           dice(0.001);
-          assert.isTrue((await MQ().interactions.run("testW6.chest.pick", me, tile)).done, "picked");
+          assert.isTrue((await MQ().genericActions.run("testW6.chest.pick", me, tile)).done, "picked");
           assert.equal(lock().state, "closed", "unlocked: the item's state");
           await search();
           assert.include(trap().found, me.disposition, "Search found its trap");
           assert.include(offered(), "testW6.chest.disarm");
-          await MQ().interactions.run("testW6.chest.open", me, tile);
+          await MQ().genericActions.run("testW6.chest.open", me, tile);
           assert.equal(lock().state, "open");
           assert.ok(await waitFor(() => me.actor.system.attributes.hp.value === hp - 3, 6000), "the trap went off on the opener");
           assert.isTrue(trap().disarmed, "spent");
@@ -393,15 +393,15 @@ export function registerHiddenTests(quench: any) {
           return tile;
         };
 
-        it("6.6 an object's own access: its range replaces each interaction's; saved from its config (the Access part)", async function (this: any) {
+        it("6.6 an object's own access: its range replaces each generic action's; saved from its config (the Access part)", async function (this: any) {
           await testMessage("6.6", "per-object access");
           this.timeout(20000);
           const tile = await box();
-          const open = () => MQ().interactions.available(me, tile).find((o: any) => o.id === "testW6.box.open");
+          const open = () => MQ().genericActions.available(me, tile).find((o: any) => o.id === "testW6.box.open");
           assert.match(open()?.reason ?? "", /range/i, "20 ft: out of Open's 5 ft");
           await tile.update({ "flags.midi-qol-world.interactable.access.range": 30 });
           assert.notOk(open()?.reason, `the object's range lets it be used from 20 ft (${open()?.reason})`);
-          assert.deepEqual(MQ().interactions.reach.rule("testW6.box.open"), { range: 5, sight: false }, "the interaction's own rule is unchanged");
+          assert.deepEqual(MQ().genericActions.reach.rule("testW6.box.open"), { range: 5, sight: false }, "the generic action's own rule is unchanged");
           await settingsFor(tile).render({ force: true });
           cleanup.push(() => settingsFor(tile).close());
           await settle(600);

@@ -2,7 +2,7 @@
  * 3 - Door, Lock and Trap Tests (from midi-qol-tests batch 169)
  *
  * With the Doors, locks and traps setting: a door's lock DC (thieves' tools), force DC (Athletics), key and trap
- * (find DC, disarm DC, its save and damage) on its wall; the door interactions offered for a door within reach; an armed
+ * (find DC, disarm DC, its save and damage) on its wall; the door generic actions offered for a door within reach; an armed
  * trap goes off when the door opens (any way) or a disarm fails by 5 or more; the free object interaction then the
  * action (midi's objectInteractions setting tracks it). A test door is made on actor1's west edge. Rolls fast-forwarded through the GM's fast-forward setting; dice:
  * randomUniform 0.001 rolls a 20, 0.999 a 1.
@@ -20,8 +20,8 @@ export function registerDoorTests(quench: any) {
       const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
       const STATES = () => CONST.WALL_DOOR_STATES;
       let me: any, saved: any;
-      const run = (id: string, door: any, options: any = {}) => MQ().interactions.run(`midi-qol-world.door.${id}`, me, door, options);
-      const offered = (door: any) => MQ().interactions.available(me, door).map((o: any) => o.id.replace("midi-qol-world.door.", ""));
+      const run = (id: string, door: any, options: any = {}) => MQ().genericActions.run(`midi-qol-world.door.${id}`, me, door, options);
+      const offered = (door: any) => MQ().genericActions.available(me, door).map((o: any) => o.id.replace("midi-qol-world.door.", ""));
       const dice = (value: number) => {
         const random = CONFIG.Dice.randomUniform;
         CONFIG.Dice.randomUniform = () => value;
@@ -75,7 +75,7 @@ export function registerDoorTests(quench: any) {
           await settle(300);
         });
 
-        it("3.1 a closed door within reach: Open, then Close; the setting off: no door interactions", async function (this: any) {
+        it("3.1 a closed door within reach: Open, then Close; the setting off: no door generic actions", async function (this: any) {
           await testMessage("3.1", "open and close");
           this.timeout(20000);
           const door = await makeDoor();
@@ -93,7 +93,7 @@ export function registerDoorTests(quench: any) {
           await testMessage("3.2", "pick");
           this.timeout(30000);
           const door = await makeDoor({ lockDC: 12 }, STATES().LOCKED);
-          const pick = () => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.pick");
+          const pick = () => MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.pick");
           assert.match(pick()?.reason ?? "", /thieves/i, "no tools");
           await thievesTools();
           dice(0.999);
@@ -108,7 +108,7 @@ export function registerDoorTests(quench: any) {
           await testMessage("3.3", "key");
           this.timeout(20000);
           const door = await makeDoor({ key: "W3 brass key" }, STATES().LOCKED);
-          assert.match(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock")?.reason ?? "", /key/i);
+          assert.match(MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock")?.reason ?? "", /key/i);
           await giveItem({ name: "W3 Brass Key", type: "loot" });
           await run("unlock", door);
           assert.equal(door.ds, STATES().CLOSED, "unlocked");
@@ -120,7 +120,7 @@ export function registerDoorTests(quench: any) {
           await testMessage("3.31", "several keys, keyring");
           this.timeout(20000);
           const door = await makeDoor({ key: "W3 brass key, w3-iron-key ,  W3 Master Key" }, STATES().LOCKED);
-          const unlock = () => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock");
+          const unlock = () => MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock");
           assert.match(unlock()?.reason ?? "", /key/i, "none of them: refused");
           const other = await giveItem({ name: "W3 Other Key", type: "loot" });
           assert.match(unlock()?.reason ?? "", /key/i, "a key it doesn't list: refused");
@@ -138,7 +138,7 @@ export function registerDoorTests(quench: any) {
           this.timeout(30000);
           const scene = canvas!.scene as any;
           const level = scene.levels.contents[0].id;
-          const unlock = (door: any) => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock");
+          const unlock = (door: any) => MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock");
           const master = async (keys: any) => scene.update({ "flags.midi-qol-world.masterKeys": keys }, { diff: false, recursive: false });
           cleanup.push(() => scene.unsetFlag(MOD, "masterKeys"));
           const door = await makeDoor({}, STATES().LOCKED);
@@ -391,7 +391,7 @@ export function registerDoorTests(quench: any) {
           assert.notOk(door.flags["midi-qol-world"].interactable.trap.band, "automatic: no band");
         });
 
-        it("3.7 in combat the first door interaction is the free object interaction, the second costs the action, the third is asked and, declined, refused", async function (this: any) {
+        it("3.7 in combat the first door generic action is the free object interaction, the second costs the action, the third is asked and, declined, refused", async function (this: any) {
           await testMessage("3.7", "object interaction");
           this.timeout(30000);
           const [combat] = await Combat.createDocuments([{ scene: canvas!.scene!.id, active: true }] as any);
@@ -449,7 +449,7 @@ export function registerDoorTests(quench: any) {
           await settingsFor(door).render({ force: true });
           cleanup.push(() => settingsFor(door).close());
           await settle(600);
-          const sections = settingsFor(door).element.querySelectorAll("[data-midi-interactions]");
+          const sections = settingsFor(door).element.querySelectorAll("[data-midi-generic-actions]");
           assert.equal(sections.length, 1, "one section");
           const parts = Array.from(sections[0].querySelectorAll("fieldset.midi-qol-part")) as HTMLElement[];
           const which = parts.map(p => p.matches("[data-midi-search]") ? "search" : p.matches("[data-midi-access]") ? "access" : p.matches("[data-midi-lock]") ? "lock" : p.matches("[data-midi-trap]") ? "trap" : p.matches("[data-midi-object]") ? "object" : p.matches("[data-midi-world-rules]") ? "behaviour" : p.querySelector(".midi-qol-entries") ? "rules" : "?");
@@ -485,7 +485,7 @@ export function registerDoorTests(quench: any) {
           await testMessage("3.10", "spiked; trap notes");
           this.timeout(30000);
           const door = await makeDoor({ forceDC: 10, spiked: true, trap: { findDC: 10, notes: "W3 needle: DC 12 Con" } });
-          const open = MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.open");
+          const open = MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.open");
           assert.match(open?.reason ?? "", /spiked/i, "Open refused");
           assert.isFalse((await run("open", door)).done);
           dice(0.001);
@@ -526,7 +526,7 @@ export function registerDoorTests(quench: any) {
           this.timeout(30000);
           cleanup.push(await withSetting("oneAttempt", false));
           const door = await makeDoor({ forceDC: 30 }, STATES().LOCKED);
-          const force = () => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.force");
+          const force = () => MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.force");
           dice(0.001);
           await MQ().economy.reset(me.actor, "action");
           assert.isTrue((await run("force", door)).done, "the attempt was made");
@@ -537,13 +537,13 @@ export function registerDoorTests(quench: any) {
           await game.settings.set(MOD as any, "oneAttempt" as any, true as any);
           assert.match(force()?.reason ?? "", /tried/i, "rule on: refused");
           assert.isFalse((await run("force", door)).done);
-          assert.notOk(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.findTrap")?.reason, "another action is still open");
+          assert.notOk(MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.findTrap")?.reason, "another action is still open");
           await api().locks.clearTried("midi-qol-world.door", door);
           assert.notOk(force()?.reason, "reset: allowed again");
         });
 
         // Jam locks: a pick with thieves' tools against a DC set from the total the fixed die gives
-        const pickOffer = (door: any) => MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.pick");
+        const pickOffer = (door: any) => MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.pick");
         const lockOf = (door: any) => door.flags["midi-qol-world"].interactable.lock;
         /** A pick that fails by `over`: a first pick (DC 99) tells the total the die gives, then the DC is set from it */
         async function failPickBy(over: number, door: any) {
@@ -574,8 +574,8 @@ export function registerDoorTests(quench: any) {
           await MQ().economy.reset(me.actor, "action");
           assert.isFalse((await run("pick", door)).done, "Pick refused");
           assert.includeMembers(offered(door), ["unlock", "force"], "Unlock and Force still offered");
-          assert.notOk(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock")?.reason, "Unlock not refused");
-          assert.notOk(MQ().interactions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.force")?.reason, "Force not refused");
+          assert.notOk(MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.unlock")?.reason, "Unlock not refused");
+          assert.notOk(MQ().genericActions.available(me, door).find((o: any) => o.id === "midi-qol-world.door.force")?.reason, "Force not refused");
           assert.isTrue((await run("unlock", door)).done, "unlocked with the key");
           assert.equal(door.ds, STATES().CLOSED, "unlocked");
           assert.isTrue(lockOf(door).jammed, "still jammed");
@@ -630,7 +630,7 @@ export function registerDoorTests(quench: any) {
           const door = await makeDoor();
           await api().targets.world.set(door);
           cleanup.push(() => api().targets.world.clear());
-          const ids = async () => ((await MQ().turnModel.get(me))?.interactions.target ?? []).map((o: any) => o.id.replace("midi-qol-world.door.", ""));
+          const ids = async () => ((await MQ().turnModel.get(me))?.genericActions.target ?? []).map((o: any) => o.id.replace("midi-qol-world.door.", ""));
           assert.ok(await waitFor(async () => (await ids()).includes("open"), 5000), "Open offered");
           await door.update({ ds: STATES().OPEN });
           await settle(300);
@@ -642,7 +642,7 @@ export function registerDoorTests(quench: any) {
         // Spikes: the test door is on actor1's west edge, a vertical wall, so actor1 is on its -1 side
         const spikes = (quantity = 2) => giveItem({ name: "Spikes, Iron", type: "loot", system: { quantity, identifier: "spikes-iron", type: { value: "gear" } } });
 
-        const reason = (door: any, id: string) => MQ().interactions.available(me, door).find((o: any) => o.id === `midi-qol-world.door.${id}`)?.reason ?? "";
+        const reason = (door: any, id: string) => MQ().genericActions.available(me, door).find((o: any) => o.id === `midi-qol-world.door.${id}`)?.reason ?? "";
         /** The DC the next Athletics roll is made against */
         const nextSkillTarget = () => new Promise<number | undefined>(resolve => {
           const hooks: [string, number][] = [];

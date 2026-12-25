@@ -1,10 +1,10 @@
-import { LOOT_INTERACTION, MODULE_ID } from "../constants.js";
+import { LOOT_ACTION, MODULE_ID } from "../constants.js";
 import { isDefeated } from "../logic.js";
 import { bodyState, ownProvider } from "./own.js";
 import type { ItemPilesAPI, LootOptions, LootProvider } from "../types.js";
 
 // The loot provider through Item Piles (3.x, with its system support module): a body becomes a lootable pile on its
-// first looting and Item Piles' window opens for the looter. Its own clicks on a pile go through midi's interaction, so
+// first looting and Item Piles' window opens for the looter. Its own clicks on a pile go through midi's generic action, so
 // reach, sight and the action cost are the same whichever way a player loots.
 
 const itemPiles = () => (game as unknown as { itempiles?: { API?: ItemPilesAPI } }).itempiles;
@@ -33,7 +33,7 @@ export const itemPilesProvider: LootProvider = {
         await pile?.setFlag(MODULE_ID as never, MADE_PILE as never, true as never);
       }
       if (!isPile(pile)) continue;
-      // Item Piles' window promise resolves when the window closes: the interaction is done once it is open
+      // Item Piles' window promise resolves when the window closes: the generic action is done once it is open
       void api().renderItemPileInterface(pile as TokenDocument.Implementation, { inspectingTarget: subject });
       opened = true;
     }
@@ -46,10 +46,10 @@ export const itemPilesProvider: LootProvider = {
  * cost) and refuse Item Piles' own opening; the GM's clicks are Item Piles' own. Returns false to refuse.
  */
 export function onPreClickPile(pile: TokenDocument.Implementation, interactingActor: Actor.Implementation | null | undefined, user: { isGM: boolean } = game.user) {
-  if (user.isGM || !globalThis.MidiQOL?.interactions) return true;
+  if (user.isGM || !globalThis.MidiQOL?.genericActions) return true;
   const subject = (interactingActor?.getActiveTokens?.(false, true) as TokenDocument.Implementation[] | undefined)?.find(token => token.parent === pile.parent);
   if (!subject) return true;
-  void MidiQOL.interactions.run(LOOT_INTERACTION, subject, pile).then(result => {
+  void MidiQOL.genericActions.run(LOOT_ACTION, subject, pile).then(result => {
     if (!result.done && result.reason) ui.notifications.warn(result.reason);
   });
   return false;

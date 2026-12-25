@@ -86,7 +86,7 @@ export async function playerDo(action: string, args: Record<string, unknown> = {
 
 /** A document's Midi QOL settings window (midi's ObjectSettings): the open one, else opened */
 export const settingsFor = (doc: any): any =>
-  globals().foundry.applications.instances.get(`midi-qol-object-settings-${doc.uuid.replace(/\./g, "-")}`) ?? globals().MidiQOL.interactions.config.open(doc);
+  globals().foundry.applications.instances.get(`midi-qol-object-settings-${doc.uuid.replace(/\./g, "-")}`) ?? globals().MidiQOL.genericActions.config.open(doc);
 
 /**
  * A connected player owns the actor: its saves and prompts go to that player's client, where the test's fixed dice don't

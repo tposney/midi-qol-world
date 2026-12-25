@@ -52,11 +52,11 @@ export function registerPickpocketTests(quench: any) {
         it("8.1 offered on a creature within reach as coins or an item; not on itself; out of reach refused", async function (this: any) {
           await testMessage("8.1", "offers");
           this.timeout(10000);
-          const offers = MQ().interactions.available(me, orc).filter((o: any) => o.id.startsWith(ID));
+          const offers = MQ().genericActions.available(me, orc).filter((o: any) => o.id.startsWith(ID));
           assert.deepEqual(offers.map((o: any) => o.label), ["Pick their pocket: coins", "Pick their pocket: an item"]);
           assert.notOk(offers.some((o: any) => o.reason), "both possible");
-          assert.notOk(MQ().interactions.available(me, me).some((o: any) => o.id.startsWith(ID)), "not on itself");
-          const far = MQ().interactions.available(me, getToken(target1Name)!.document).filter((o: any) => o.id.startsWith(ID));
+          assert.notOk(MQ().genericActions.available(me, me).some((o: any) => o.id.startsWith(ID)), "not on itself");
+          const far = MQ().genericActions.available(me, getToken(target1Name)!.document).filter((o: any) => o.id.startsWith(ID));
           assert.ok(far.length && far.every((o: any) => o.reason), "Orc1 (20 ft): out of reach");
         });
 
@@ -68,7 +68,7 @@ export function registerPickpocketTests(quench: any) {
           await me.actor.update({ "system.currency": { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 } });
           dice(0.001);
           const before = new Set(game.messages!.map((m: any) => m.id));
-          const result = await MQ().interactions.run(`${ID}#coins`, me, orc);
+          const result = await MQ().genericActions.run(`${ID}#coins`, me, orc);
           assert.isTrue(result.done, result.reason);
           const taken = () => me.actor.system.currency.gp + me.actor.system.currency.sp;
           assert.ok(await waitFor(() => taken() > 0, 5000), `lifted (${JSON.stringify(me.actor.system.currency)})`);
@@ -96,7 +96,7 @@ export function registerPickpocketTests(quench: any) {
             await orc.actor.updateEmbeddedDocuments("Item", others.map((i: any) => ({ _id: i.id, "system.weight.value": 2 })));
             cleanup.push(() => orc.actor.updateEmbeddedDocuments("Item", others.map((i: any) => ({ _id: i.id, "system.weight.value": i.system.weight?.value ?? 0 }))));
           }
-          const result = await MQ().interactions.run(`${ID}#item`, me, orc);
+          const result = await MQ().genericActions.run(`${ID}#item`, me, orc);
           assert.isTrue(result.done, result.reason);
           assert.ok(await waitFor(() => me.actor.items.some((i: any) => i.name === "W8 ring"), 5000), "the ring lifted");
           assert.notOk(orc.actor.items.some((i: any) => i.name === "W8 ring"), "gone from Orc2");
@@ -119,7 +119,7 @@ export function registerPickpocketTests(quench: any) {
           MQ().reactions.offerOpportunity = async (...args: any[]) => { offers.push(args); return { taken: false }; };
           cleanup.push(() => { MQ().reactions.offerOpportunity = offer; });
           const before = new Set(game.messages!.map((m: any) => m.id));
-          await MQ().interactions.run(`${ID}#coins`, me, orc);
+          await MQ().genericActions.run(`${ID}#coins`, me, orc);
           assert.ok(await waitFor(() => said(before).includes("catches"), 5000), "caught");
           assert.ok(await waitFor(() => offers.length === 1, 5000), "the target is offered its reaction");
           assert.equal(offers[0][0], orc, "Orc2 reacts");

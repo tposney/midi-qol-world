@@ -1,4 +1,4 @@
-import type { InteractionContext } from "@midi-qol/types";
+import type { GenericActionContext } from "@midi-qol/types";
 import { MODULE_ID } from "../constants.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "../socket.js";
 import { moveCurrency, moveItems } from "../transfer.js";
@@ -57,7 +57,7 @@ async function gmPickpocket(this: SocketContext, data: PickRequest): Promise<Pic
   const subject = fromUuidSync(data.subjectUuid) as TokenDocument.Implementation | null;
   const target = fromUuidSync(data.targetUuid) as TokenDocument.Implementation | null;
   if (!subject?.actor || !target?.actor || subject === target || subject.parent !== target.parent || !WHATS.includes(data.what)) return undefined;
-  if (!subject.actor.testUserPermission(user, "OWNER") || distanceFeet(subject, target) > (Number(MidiQOL.interactions.reach.rule(PICKPOCKET).range) || 5)) return undefined;
+  if (!subject.actor.testUserPermission(user, "OWNER") || distanceFeet(subject, target) > (Number(MidiQOL.genericActions.reach.rule(PICKPOCKET).range) || 5)) return undefined;
   const dc = passivePerception(target.actor);
   const success = Number(data.total) >= dc;
   const result: PickResult = { success, taken: [], currency: {} };
@@ -89,7 +89,7 @@ const coinText = (coins: Coins) => Object.entries(coins).filter(([, v]) => Numbe
 /** The users who own the target and aren't the GM (its players) */
 const playersOf = (actor: Actor.Implementation) => game.users.filter(u => !u.isGM && actor.testUserPermission(u, "OWNER")).map(u => u.id!);
 
-async function pickpocket(c: InteractionContext) {
+async function pickpocket(c: GenericActionContext) {
   const what = c.options.variant as What;
   const target = c.target as TokenDocument.Implementation;
   const thief = c.subject.actor as unknown as { rollSkill(config: object, dialog?: object, message?: object): Promise<{ total?: number }[] | null> };
@@ -113,7 +113,7 @@ async function pickpocket(c: InteractionContext) {
 
 export function registerPickpocket() {
   registerGMHandler("pickpocket", gmPickpocket);
-  MidiQOL.interactions.register(PICKPOCKET, {
+  MidiQOL.genericActions.register(PICKPOCKET, {
     label: `${MODULE_ID}.Pickpocket.label`, icon: "fa-solid fa-hand-holding-dollar", targets: "creature", range: 5, priority: 15,
     cost: { action: 1 },
     relevant: c => {

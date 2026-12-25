@@ -1,4 +1,4 @@
-import type { InteractionContext } from "@midi-qol/types";
+import type { GenericActionContext } from "@midi-qol/types";
 import { MODULE_ID, setting } from "../constants.js";
 import { dropItem } from "../drop.js";
 
@@ -22,8 +22,8 @@ export async function dropShield(token: TokenDocument.Implementation, shield: It
 }
 
 export function registerShieldDrop() {
-  const shieldOf = (c: InteractionContext) => equippedShields(c.subject.actor).find(i => i.id === c.options.variant);
-  MidiQOL.interactions.register(DROP_SHIELD, {
+  const shieldOf = (c: GenericActionContext) => equippedShields(c.subject.actor).find(i => i.id === c.options.variant);
+  MidiQOL.genericActions.register(DROP_SHIELD, {
     label: `${MODULE_ID}.Shield.drop`, icon: "fa-solid fa-shield-halved", targets: "self", priority: 25,
     relevant: c => equippedShields(c.subject.actor).length > 0,
     // One offer per equipped shield ("Drop Shield", "Drop Spellguard Shield")

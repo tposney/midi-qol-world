@@ -1,9 +1,9 @@
 import { MODULE_ID, setting, t } from "./constants.js";
 import { itemPilesDrops } from "./providers/itemPiles.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "./socket.js";
-import { lockConfigParts, lockableFor, lockState, registerLockable } from "./interactions/locks.js";
-import { hasOwnProfile, registerObjectDefaults, registerProfileHolder, woodenDefaults } from "./interactions/objects.js";
-import { partOf } from "./interactions/record.js";
+import { lockConfigParts, lockableFor, lockState, registerLockable } from "./genericActions/locks.js";
+import { hasOwnProfile, registerObjectDefaults, registerProfileHolder, woodenDefaults } from "./genericActions/objects.js";
+import { partOf } from "./genericActions/record.js";
 import { chooseToTake, moveCurrency, moveItems, reportTaken } from "./transfer.js";
 import type { Coins, ItemClass5e, PhysicalSystem, Taken } from "./types.js";
 
@@ -20,7 +20,7 @@ type Flagged = { flags?: { [MODULE_ID]?: { item?: string } } };
  * Items on the ground (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 4c and section 14), when
  * Item Piles isn't active: an item dropped on the map is a dnd5e item in the world's Items (a container with its
  * contents, as on a character) and a tile pointing at it; no actor. A creature picks it up (the free object
- * interaction); a container is one of midi's lock holders with its lock and trap on the item (so they travel with it),
+ * generic action); a container is one of midi's lock holders with its lock and trap on the item (so they travel with it),
  * opened, picked, forced or searched like a door, and once open its contents and coins are taken from it. With Item
  * Piles active, Item Piles handles drops and piles; nothing here is registered for drops.
  */
@@ -136,11 +136,11 @@ async function onDeleteItem(item: Item.Implementation) {
 
 export function registerGround() {
   const midi = globalThis.MidiQOL;
-  midi.interactions.registerTargetKind(GROUND_KIND, { label: `${MODULE_ID}.Target.ground`, priority: 6, claim: ref => isGround(ref) ? ref : undefined });
+  midi.genericActions.registerTargetKind(GROUND_KIND, { label: `${MODULE_ID}.Target.ground`, priority: 6, claim: ref => isGround(ref) ? ref : undefined });
   registerLockable(CONTAINER_LOCK, {
     kind: GROUND_KIND, holds: isGroundContainer, all: scene => scene.tiles.filter(isGroundContainer), source: tile => groundItem(tile)
   });
-  midi.interactions.register(PICK_UP, {
+  midi.genericActions.register(PICK_UP, {
     label: `${MODULE_ID}.Ground.pickUp`, hint: `${MODULE_ID}.Ground.pickUpHint`, icon: "fa-solid fa-hand", targets: GROUND_KIND,
     range: 5, sight: true, cost: { object: 1 }, priority: 30,
     relevant: ({ target }) => !!groundItem(target),
@@ -150,7 +150,7 @@ export function registerGround() {
       await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ token: subject as TokenDocument.Stored }), content: `<p>${t("Ground.pickedUp", { name: subject.name, item: name })}</p>` });
     }
   });
-  midi.interactions.register(TAKE, {
+  midi.genericActions.register(TAKE, {
     label: `${MODULE_ID}.Ground.take`, hint: `${MODULE_ID}.Ground.takeHint`, icon: "fa-solid fa-sack", targets: GROUND_KIND,
     range: 5, sight: true, cost: { object: 1 }, priority: 31,
     relevant: ({ target }) => isGroundContainer(target) && containerState(target) === "open",
@@ -168,7 +168,7 @@ export function registerGround() {
   registerGMHandler("takeFrom", function (this: SocketContext, data: TakeFromRequest) { return takeFrom(data, requester(this)); });
   Hooks.on("dropCanvasData", (canvas, data) => onDropCanvasData(canvas, data));
   // A container's lock and trap: tabs in its Midi QOL settings
-  const { registerPart, parts: ORDER } = MidiQOL.interactions.config;
+  const { registerPart, parts: ORDER } = MidiQOL.genericActions.config;
   const applies = (doc: unknown) => !!game.user?.isGM && doc instanceof Item && (doc.type as string) === "container";
   registerPart(`${CONTAINER_LOCK}.lock`, { order: ORDER.lock, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.lock });
   registerPart(`${CONTAINER_LOCK}.trap`, { order: ORDER.trap, applies, build: doc => lockConfigParts(CONTAINER_LOCK, doc)?.trap });

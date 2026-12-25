@@ -9,7 +9,7 @@ import { inStartedCombat, MODULE_ID } from "./constants.js";
  *     shown then, and a line when its time is up. Searching thoroughly: no check; when its whole time has run out, and
  *     only then, what a 20 on the die finds.
  * midi's Search, out of combat, gives the searcher the status with id `searching` when one is defined, in place of a
- * check; Search thoroughly is this module's own interaction. Any other activity that takes time is the same kind of
+ * check; Search thoroughly is this module's own generic action. Any other activity that takes time is the same kind of
  * effect with other rules.
  */
 
@@ -58,7 +58,7 @@ export function registerSearching() {
 
 /** Search thoroughly (take 20): offered out of combat while searching takes time */
 export function registerThoroughSearch() {
-  globalThis.MidiQOL.interactions.register(THOROUGH, {
+  globalThis.MidiQOL.genericActions.register(THOROUGH, {
     label: `${MODULE_ID}.Searching.thorough`, hint: `${MODULE_ID}.Searching.thoroughHint`, icon: "fa-solid fa-magnifying-glass-plus",
     targets: "self", cost: { action: 1 }, priority: 48,
     relevant: ({ subject }) => !!searchEffect("searchingThoroughly") && !inStartedCombat(subject),

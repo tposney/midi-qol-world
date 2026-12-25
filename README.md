@@ -1,11 +1,11 @@
 # Midi QOL World
 
-World interactions for [Midi QOL](https://github.com/tposney/midi-qol) (midi-next) and D&D 5e: looting, items on the
+World generic actions for [Midi QOL](https://github.com/tposney/midi-qol) (midi-next) and D&D 5e: looting, items on the
 ground, containers, doors, locks, traps, attackable objects, objects with rules (levers, notes, floor traps), hidden
 things, pickpocketing and sending items to other characters. It also gives ammunition back after a fight.
 
-Every interaction is one of midi's. Midi decides where it is offered, how far it reaches, whether the creature must see
-its target, and what it costs in combat. The module uses midi's public API only (`MidiQOL.interactions`,
+Every generic action is one of midi's. Midi decides where it is offered, how far it reaches, whether the creature must see
+its target, and what it costs in combat. The module uses midi's public API only (`MidiQOL.genericActions`,
 `MidiQOL.services`, `MidiQOL.entries`, `MidiQOL.items`), so it also shows what another module can do.
 
 Documentation: the [Midi QOL wiki](https://github.com/tposney/midi-qol/wiki):
@@ -19,7 +19,7 @@ the [Action reference](https://github.com/tposney/midi-qol/wiki/midi-next-Action
 - Recommended: Item Piles (with its D&D 5e support module). See [With and without Item Piles](#with-and-without-item-piles).
 - Optional: Midi QOL Editor, to edit an object's rules in its item view.
 
-Most of the module follows midi's interactions switch: with midi's interactions off, world targets, canvas controls,
+Most of the module follows midi's generic actions switch: with midi's generic actions off, world targets, canvas controls,
 attackable objects and the Midi QOL settings parts for objects are off too.
 
 ## Installing
@@ -31,41 +31,41 @@ In Foundry, *Install Module* and paste the manifest URL:
 It is published on the same beta line as midi-qol 14.20 (`latest-next-beta`): Foundry offers its later releases to
 those who installed from this URL.
 
-## How interactions work
+## How generic actions work
 
 ### The creature that acts
 
-An interaction is always done by a creature (a token). On the canvas, that is the user's controlled token, else their
+A generic action is always done by a creature (a token). On the canvas, that is the user's controlled token, else their
 assigned character's token on the scene. The GM acts with whatever token they control.
 
-### Where an interaction is offered
+### Where a generic action is offered
 
-- **Token HUD and midi's hub.** Midi lists the interactions the acting creature has with its target: a creature or
-  pile it targets, or its world target (below). Self interactions (Drop shield) are listed for the creature itself.
+- **Token HUD and midi's hub.** Midi lists the generic actions the acting creature has with its target: a creature or
+  pile it targets, or its world target (below). Self generic actions (Drop shield) are listed for the creature itself.
 - **Canvas controls.** On the token layer, a lever icon is drawn on each tile, region, light, sound, drawing and note
-  that the acting creature has an interaction with. It is drawn only where the user can see. A click does the one thing
+  that the acting creature has a generic action with. It is drawn only where the user can see. A click does the one thing
   that can be done now, or opens a list. The list shows what can't be done now with its reason, and has Target / Stop
   targeting. A right click makes the object the user's world target.
 - **Door controls.** Core's door control stays. A player's left click on a locked door, and any right click on a door,
-  opens the list of door interactions. With *Door controls use the door interactions* on, a player's left click on an
+  opens the list of door generic actions. With *Door controls use the door generic actions* on, a player's left click on an
   unlocked door is the creature's Open or Close (see [Doors](#doors)).
 - **World target.** Each user has at most one world target beside their token targets: a door or wall, a tile or a
   region. Press T over a door control, a tile or a region (the *Target a door, tile or region* keybinding), or right
   click an object's control. A reticle in the user's colour marks it for everyone. Targeting a token without Shift
   clears it, and the other way round; Shift keeps both. Midi's hub and turn model offer the world target's
-  interactions. An attack can hit a world-targeted object (see [Attackable objects](#attackable-objects)).
+  generic actions. An attack can hit a world-targeted object (see [Attackable objects](#attackable-objects)).
 - **Item context menu.** *Send to…* on an item's right-click menu (see [Sending items](#sending-items)).
 
 ### Reach and sight
 
-Each interaction has a default range and a sight rule (table below). The GM changes them per interaction on midi's
-Interactions tab, one row each. The lock and trap interactions share one row per action across doors, chests and
+Each generic action has a default range and a sight rule (table below). The GM changes them per generic action on midi's
+Generic Actions tab, one row each. The lock and trap generic actions share one row per action across doors, chests and
 carried containers (for example *Pick a lock*, *Force open*). An object's own Access part (below) overrides the range
 for everything done to that object, or makes it GM only.
 
 ### Costs in combat
 
-In a running combat each interaction costs from the creature's turn, through midi's economy:
+In a running combat each generic action costs from the creature's turn, through midi's economy:
 
 - **Action**: the Utilize action (pick, force, search for traps, disarm, spike, loot, pickpocket, drop a shield).
 - **Object interaction**: the one free object interaction per turn (open, close, lock or unlock with a key, pick up,
@@ -82,7 +82,7 @@ A creature can loot a defeated creature (dnd5e's Dead status, or an NPC at 0 hit
 character at 0 HP among them) or an Item Piles pile.
 
 - With Item Piles: the body becomes a pile the first time it is looted (kept when empty, shown as the creature), and
-  Item Piles' window opens for the looter. A player's click on a pile goes through the Loot interaction, so reach,
+  Item Piles' window opens for the looter. A player's click on a pile goes through the Loot generic action, so reach,
   sight and cost apply however they loot. The GM's clicks are Item Piles' own.
 - Without Item Piles: the module's window lists the body's physical items (top level; a container goes with its
   contents; natural weapons and armour stay) and its coins. The looter ticks what to take and how many coins. The GM's
@@ -90,7 +90,7 @@ character at 0 HP among them) or an Item Piles pile.
 
 With *Loot everything in sight* on, a creature is also offered *Loot in sight* on itself. It is the same looting with
 the targets chosen for the looter: every pile and every defeated or unconscious creature that Loot reaches (its range
-and sight: the Loot row of *Interaction reach* in this module's settings or on midi's Interactions tab; raise the range
+and sight: the Loot row of *Generic action reach* in this module's settings or on midi's Generic Actions tab; raise the range
 there to loot a room). It is offered while one of them has something to take; one with nothing left is still listed,
 after the others, with "Nothing to take."
 Hidden tokens are left out. The module's window then has a part for each of them; Item Piles opens its window for each.
@@ -110,7 +110,7 @@ it is moved; from the sidebar or a compendium it is a copy (GM only). Only physi
 - **Pick up** puts the item (a container with its contents) on the creature and removes the tile.
 - Deleting the tile deletes its item and contents; deleting the item deletes its tile.
 - The GM has a control on every ground item, with or without a token: drag it to move the item to another square;
-  click it to open the item's sheet (with a token selected, *Edit* is listed beside the creature's interactions).
+  click it to open the item's sheet (with a token selected, *Edit* is listed beside the creature's generic actions).
 - Midi's drag-and-drop targeting (midi's *Drag and Drop Targeting* setting) takes precedence: with it on, drops on the
   map are left to midi.
 
@@ -125,8 +125,8 @@ it. It can be opened, closed, locked, picked, forced and searched for traps like
 lists its contents and coins.
 
 A carried container keeps its lock. While it is locked, players can't see its contents, nor move anything in or out
-(the GM can). Its sheet says it is locked and has an *Interactions* button for Unlock, Pick, Force and the trap
-interactions, done by the creature carrying it.
+(the GM can). Its sheet says it is locked and has a *Generic Actions* button for Unlock, Pick, Force and the trap
+generic actions, done by the creature carrying it.
 
 A container's rules, and its activities' and effects' rules, are the GM's: a player who owns the container can't
 edit them.
@@ -134,10 +134,10 @@ edit them.
 ### Doors
 
 With *Doors, locks and traps* on, a door wall is a lock holder. Its state is the door's own (open, closed, locked).
-Opening a door, however it is opened (an interaction, core's control, a macro), sets off its armed trap on the creature
-that opened it (the token named by the interaction, else the user's nearest token within 10 ft).
+Opening a door, however it is opened (a generic action, core's control, a macro), sets off its armed trap on the creature
+that opened it (the token named by the generic action, else the user's nearest token within 10 ft).
 
-With *Door controls use the door interactions* on, a player's click on an unlocked door is the creature's Open or
+With *Door controls use the door generic actions* on, a player's click on an unlocked door is the creature's Open or
 Close: within reach, the object interaction in combat, its trap and rules going off for that creature. A player with
 no creature on the scene, a paused game, or the GM, gets Foundry's own click.
 
@@ -196,7 +196,7 @@ three scopes, and a lock takes all that apply to it:
 | Scope | Opens | Where the GM sets it |
 |---|---|---|
 | World | every door and container in the world | the module's settings: *Master keys* › *Choose master keys* |
-| Scene | every door and container on the scene | the scene's configuration: *Midi QOL Interactions* › *Master keys* tab, *Whole scene* |
+| Scene | every door and container on the scene | the scene's configuration: *Midi QOL Generic Actions* › *Master keys* tab, *Whole scene* |
 | Level | those on one level of the scene | the same tab, the row named for the level (shown when the scene has more than one level) |
 
 - A door on several levels takes the master keys of each of them; a door on no level in particular (Foundry's "all
@@ -251,7 +251,7 @@ its object as world target.
 ### Objects with rules (levers, notes, regions)
 
 Any wall, tile, region, light, sound, drawing or note can carry midi rules: the same entries items and effects use. A
-rule on `object.used` is offered as its own interaction ("Pull the lever"), costing what its `takes` says. Objects
+rule on `object.used` is offered as its own generic action ("Pull the lever"), costing what its `takes` says. Objects
 can have named states (off, on). Ready-made behaviours fill in the rules (see [Behaviour](#behaviour)).
 
 A region with the behaviour *Run its rules* runs its rules when a creature enters or leaves it, or starts or ends its
@@ -289,14 +289,14 @@ that goes on:
   for something needing a 20 (40%). The first check comes after the first minute, so searching again and again gains
   nothing over searching on.
 
-**Search thoroughly** (take 20) is offered beside it, wherever interactions are listed (the Token HUD's Interactions,
+**Search thoroughly** (take 20) is offered beside it, wherever generic actions are listed (the Token HUD's Generic Actions,
 midi's hub Actions tab, other HUDs). The searcher is **Searching thoroughly** for *A thorough search takes (minutes)*,
 20 by default, and makes no check: when the whole time has passed it finds everything a 20 on the die would find, 20
 plus the skill's bonus (advantage and disadvantage change nothing). Twice the time, and certain.
 
 For both:
 
-- The searcher moving, or taking an action or a bonus action (an item's use or an interaction, starting the other kind
+- The searcher moving, or taking an action or a bonus action (an item's use or a generic action, starting the other kind
   of search included), ends the search at once, with no warning: it has gone off to do something else. Reactions
   don't.
 - A fight starting, or the searcher being added to one, ends it too. Deleting the effect ends it too. What a search found before then
@@ -325,7 +325,7 @@ thief rolls Sleight of Hand (whispered to the GM) against the target's passive P
 - Failure: nothing moves; the target catches the thief. The GM, the thief's user and the target's players are told,
   and the target is offered its reaction against the thief (midi's opportunity reaction).
 
-The GM refuses the attempt if the user doesn't own the thief or it is farther from the target than Pick their pocket's range (midi's Interactions tab; 5 ft by default).
+The GM refuses the attempt if the user doesn't own the thief or it is farther from the target than Pick their pocket's range (midi's Generic Actions tab; 5 ft by default).
 
 ### Own shield
 
@@ -350,7 +350,7 @@ still copies. Only from a creature you own; spells and features are still copied
 ## Ammunition recovered after a fight
 
 With *Recover ammunition after a fight* on, a creature gets back part of the ammunition it fired in a combat when the
-combat ends (2024 rules: half of what was used, rounded down). It is not an interaction: nothing has to be done.
+combat ends (2024 rules: half of what was used, rounded down). It is not a generic action: nothing has to be done.
 
 **What is counted.** The pieces a creature's attacks spend while it is in a started combat, per ammunition item (midi's
 count for each use, so an attack that spends one piece per target counts each). Shots outside a combat are not counted.
@@ -397,7 +397,7 @@ own level, at a height another level covers, is offered that level, as a Change 
 - Nothing is offered above, below or between every level, to a token pushed there, or while the token stands in a
   Change Level region (the region asks).
 
-## Interactions
+## Generic actions
 
 Ids are `midi-qol-world.<…>`. *Holder* is `door`, `container` (a ground container) or `carriedContainer`. Range in
 feet; "sight" is midi's default unless stated. All are open to any user acting with a creature they control; the
@@ -423,9 +423,9 @@ GM-only limits are an object's Access part and the GM's own controls.
 | `pickpocket` | Pick their pocket: coins / an item | a creature | 5 | yes | action | not itself; target above 0 HP |
 | `dropShield` | Drop shield / Drop {name} | self | – | – | action (object with the house rule) | an equipped shield |
 
-With *Doors, locks and traps* off, no door interactions are offered. With *One attempt at each lock*, pick, force,
+With *Doors, locks and traps* off, no door generic actions are offered. With *One attempt at each lock*, pick, force,
 find trap and disarm are refused ("Already tried") for a character who has tried. The reach rows on midi's
-Interactions tab for lock and trap actions are: *Open or close (doors, chests)*, *Lock or unlock with a key*,
+Generic Actions tab for lock and trap actions are: *Open or close (doors, chests)*, *Lock or unlock with a key*,
 *Pick a lock*, *Force open*, *Search for traps (doors, chests)*, *Disarm a trap*, *Spike shut, or remove a bar or spikes*.
 
 ## Settings
@@ -436,10 +436,10 @@ All are world settings, in the module's settings.
 |---|---|---|
 | Looting | on | Offers Loot on a defeated or unconscious creature or an Item Piles pile. Off: no Loot; Item Piles' clicks are its own. |
 | Loot everything in sight | off | Also offers Loot in sight on the creature itself: everything Loot reaches (its range and sight) is looted at once, with no targeting. |
-| Interaction reach | – | A window with the range and sight of each of this module's interactions (lock actions one row per action, whatever holds the lock). The same rows as on midi's Interactions tab. |
+| Generic action reach | – | A window with the range and sight of each of this module's generic actions (lock actions one row per action, whatever holds the lock). The same rows as on midi's Generic Actions tab. |
 | Loot with | Midi QOL World's loot window | The module's window, or Item Piles. Automatic: Item Piles when it is active, else the module's window. |
-| Doors, locks and traps | on | The door interactions, door locks and traps, door defaults. Off: none of these are offered; door traps don't go off. |
-| Door controls use the door interactions | on | A player's click on an unlocked door's control is the creature's Open or Close (reach, cost, trap, rules). Off: Foundry's click for every door (its trap and rules still go off). |
+| Doors, locks and traps | on | The door generic actions, door locks and traps, door defaults. Off: none of these are offered; door traps don't go off. |
+| Door controls use the door generic actions | on | A player's click on an unlocked door's control is the creature's Open or Close (reach, cost, trap, rules). Off: Foundry's click for every door (its trap and rules still go off). |
 | Any attack may target an object | on | Any attack against the user's world target attacks the object. Off: only uses whose target includes objects. |
 | One attempt at each lock | off | Each character gets one try at picking or forcing a lock, and at finding or disarming its trap. |
 | Failed picks jam locks | off | A pick failing by 5 or more jams the lock until it is forced open or repaired. |
@@ -464,7 +464,7 @@ All are world settings, in the module's settings.
 
 ## Object settings (GM)
 
-A placeable's config (a wall, tile, region, light, sound, drawing, note, token) has a *Midi QOL Interactions* section
+A placeable's config (a wall, tile, region, light, sound, drawing, note, token) has a *Midi QOL Generic Actions* section
 with a *Settings* button; a container item has it in its Midi rules tab. It opens midi's settings window for that
 document. Each part is a tab with a *Use*
 checkbox; turning a part off clears its data when saved. Only the GM sees these parts. All data is kept at
@@ -473,7 +473,7 @@ checkbox; turning a part off clears its data when saved. Only the GM sees these 
 | Part (tab) | On | Fields |
 |---|---|---|
 | Hidden | any placeable | Find DC; Found with (skills from midi's allowed search skills; none: Perception). Shows the sides that found it. |
-| Access | any placeable except tokens | GM only; a range in feet that replaces each interaction's range for this object. |
+| Access | any placeable except tokens | GM only; a range in feet that replaces each generic action's range for this object. |
 | Lock | door walls, container items (also from a ground container's tile, saved to its item) | State (containers only: closed, open, locked); DC Pick, Force; Key (the key items that open it, chosen by name); Barred or spiked, and (doors) Barred or spiked from: the side. Status lines: lock broken (Repair), jammed (Repair), barred or spiked (Release), attempted by (Reset). |
 | Master keys | scenes | Whole scene, and each level when there are several: the key items that open every door and container there. |
 | Trap | as Lock | DC Find, Disarm; Resets; Effect (drop an item: a feature with a save, damage or attack activity; none: a message only; an effect with an area, such as an emanation, is placed centred on the door or chest for a few seconds and catches every creature in it); Goes off when (Opened / Opened or tampered with); Level band (Automatic or Levels 1–4, 5–10, 11–16, 17–20); GM notes. Status: found by N sides, disarmed (Reset). |
@@ -523,8 +523,8 @@ doesn't hold isn't done and costs nothing. Rule limits are counted on the object
 ## Sheet and menu additions
 
 - Item context menu on an actor sheet: *Send to…* (physical items, owner only, not in a compendium).
-- A locked carried container's sheet: a "{container} is locked." notice, with an *Interactions* button for players.
-- Wall, tile, region and other placeable configs, scene configs, container item sheets: midi's *Midi QOL Interactions*
+- A locked carried container's sheet: a "{container} is locked." notice, with a *Generic Actions* button for players.
+- Wall, tile, region and other placeable configs, scene configs, container item sheets: midi's *Midi QOL Generic Actions*
   settings window gets this module's parts.
 - Item sheets: the **Key** property on loot, tools, consumables, equipment and containers; the **One-Off** property on
   ammunition.
@@ -548,8 +548,8 @@ object is targeted.
 | | Item Piles active | Without Item Piles |
 |---|---|---|
 | Loot (Automatic) | Item Piles' window; the body becomes a pile | The module's window; the GM moves what is taken |
-| A player clicking a pile | The Loot interaction (reach, sight, cost) | – |
-| Piles as targets | A pile is its own target kind: Loot only, no creature interactions | – |
+| A player clicking a pile | The Loot generic action (reach, sight, cost) | – |
+| Piles as targets | A pile is its own target kind: Loot only, no creature generic actions | – |
 | Items dropped on the map | Item Piles makes piles (its *Enable dropping items* on) | The module's ground items, with Pick up |
 | Drop shield, rule drops | An Item Piles pile beside the creature | A ground item beside the creature |
 | Containers on the ground with locks and traps | Only the module's own ground items have them | Yes |

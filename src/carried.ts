@@ -1,11 +1,11 @@
 import { MODULE_ID, t } from "./constants.js";
-import { lockableFor, lockState, registerLockable } from "./interactions/locks.js";
-import { useObject } from "./interactions/controls.js";
+import { lockableFor, lockState, registerLockable } from "./genericActions/locks.js";
+import { useObject } from "./genericActions/controls.js";
 
 /*
  * A carried container keeps its lock (the lock part is on the container item, as on the ground). While it is locked,
  * players can't see what is in it (dnd5e's canViewContents, as for unidentified contents) and nothing goes in or comes
- * out but by the GM; Unlock, Pick, Force and the trap's interactions act on it where it is carried, the creature
+ * out but by the GM; Unlock, Pick, Force and the trap's generic actions act on it where it is carried, the creature
  * carrying it as the one trying. The container's sheet says it is locked and offers them.
  */
 
@@ -43,10 +43,10 @@ function carrier(item: Container): TokenDocument.Implementation | undefined {
   return (actor.token ?? canvas?.scene?.tokens.find(token => token.actor === actor)) as TokenDocument.Implementation | undefined;
 }
 
-/** The locked notice on a carried container's sheet, with the creature's interactions on it */
+/** The locked notice on a carried container's sheet, with the creature's generic actions on it */
 function onRenderSheet(app: { document?: unknown }, html: HTMLElement) {
   const item = app.document;
-  if (!carried(item) || !MidiQOL.interactions.config.isOwnSheet(app, item) || html.querySelector("[data-midi-world-locked]") || !isLocked(item)) return;
+  if (!carried(item) || !MidiQOL.genericActions.config.isOwnSheet(app, item) || html.querySelector("[data-midi-world-locked]") || !isLocked(item)) return;
   const line = document.createElement("p");
   line.className = "notification warning";
   line.dataset.midiWorldLocked = "true";
@@ -55,7 +55,7 @@ function onRenderSheet(app: { document?: unknown }, html: HTMLElement) {
   if (token && !game.user?.isGM) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = game.i18n?.localize("midi-qol.Interactions.Title") ?? "Interactions";
+    button.textContent = game.i18n?.localize("midi-qol.GenericActions.Title") ?? "GenericActions";
     button.addEventListener("click", () => void useObject(item, token, { ask: true }));
     line.append(button);
   }
@@ -63,7 +63,7 @@ function onRenderSheet(app: { document?: unknown }, html: HTMLElement) {
 }
 
 export function registerCarried() {
-  MidiQOL.interactions.registerTargetKind(CARRIED_KIND, { priority: 7,
+  MidiQOL.genericActions.registerTargetKind(CARRIED_KIND, { priority: 7,
     claim: (ref, subject) => carried(ref) && ref.parent === subject.actor ? ref : undefined,
     points: (_target, subject) => [subject.object?.center ?? { x: subject.x, y: subject.y }],
     distance: () => 0 });

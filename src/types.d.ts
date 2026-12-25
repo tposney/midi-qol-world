@@ -33,10 +33,10 @@ export interface ItemPilesAPI {
   renderItemPileInterface(pile: TokenDocument.Implementation, options?: object): Promise<unknown>;
 }
 
-type Locks = typeof import("./interactions/locks.js");
-type Targets = typeof import("./interactions/worldTarget.js");
-type Controls = typeof import("./interactions/controls.js");
-type WorldTarget = import("./interactions/worldTarget.js").WorldTarget;
+type Locks = typeof import("./genericActions/locks.js");
+type Targets = typeof import("./genericActions/worldTarget.js");
+type Controls = typeof import("./genericActions/controls.js");
+type WorldTarget = import("./genericActions/worldTarget.js").WorldTarget;
 
 export interface WorldApi {
   logic: typeof import("./logic.js");
@@ -50,13 +50,13 @@ export interface WorldApi {
   /** The traps actor (made on startup by the active GM when there isn't one) */
   traps: { actor: () => Actor.Implementation | undefined; animationFlags: (key: string, name: string) => Record<string, unknown> | undefined };
   /** What objects do: their entries and state (behaviour.ts) */
-  behaviour: typeof import("./interactions/behaviour.js").behaviourApi & {
-    behaviours: typeof import("./interactions/objectBehaviours.js").OBJECT_BEHAVIOURS; add: typeof import("./interactions/objectBehaviours.js").addBehaviour };
-  objects: typeof import("./interactions/objects.js").objectsApi;
+  behaviour: typeof import("./genericActions/behaviour.js").behaviourApi & {
+    behaviours: typeof import("./genericActions/objectBehaviours.js").OBJECT_BEHAVIOURS; add: typeof import("./genericActions/objectBehaviours.js").addBehaviour };
+  objects: typeof import("./genericActions/objects.js").objectsApi;
   targets: { world: Targets["worldTargetApi"] };
   use: (ref: unknown, options?: { ask?: boolean }) => ReturnType<Controls["useObject"]>;
   controls: { draw: Controls["drawObjectControls"]; list: Controls["objectControls"] };
-  record: { RECORD: string; partPath: typeof import("./interactions/record.js").partPath };
+  record: { RECORD: string; partPath: typeof import("./genericActions/record.js").partPath };
   /** Sending an item to another player character (send.ts) */
   send: { item: typeof import("./send.js").sendItem; recipients: typeof import("./send.js").recipients };
   groupEncumbrance: typeof import("./groupEncumbrance.js").groupEncumbrance;
@@ -72,7 +72,7 @@ declare module "fvtt-types/configuration" {
       /** dnd5e's item context menu on an actor sheet: its entries, added to */
       "dnd5e.getItemContextOptions": (item: Item.Implementation, options: { label: string, icon: string, group?: string, visible?: () => boolean, onClick: () => void }[]) => void;
       "item-piles-preClickItemPile": (pile: TokenDocument.Implementation, interactingActor: Actor.Implementation | null | undefined) => boolean | void;
-      "midi-qol-world.objectBroken": (doc: WorldTarget, profile: import("./interactions/objects.js").ObjectProfile) => void;
+      "midi-qol-world.objectBroken": (doc: WorldTarget, profile: import("./genericActions/objects.js").ObjectProfile) => void;
       "midi-qol-world.worldTargetChanged": (user: User.Implementation, target: WorldTarget | undefined) => void;
       "midi-qol-world.searchFound": (doc: foundry.abstract.Document.Any, finder: TokenDocument.Implementation, total: number) => void;
       /** An object's state changed by one of its actions (behaviour.ts) */

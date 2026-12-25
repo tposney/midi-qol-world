@@ -1,27 +1,27 @@
-import type { InteractionOffer, InteractionResult, InteractionTarget } from "@midi-qol/types";
-import { interactionsOn, MODULE_ID, setting } from "../constants.js";
+import type { GenericActionOffer, GenericActionResult, GenericActionTarget } from "@midi-qol/types";
+import { genericActionsOn, MODULE_ID, setting } from "../constants.js";
 import { DOOR_LOCK } from "./doors.js";
 import { searchFlag, stillHidden } from "./hidden.js";
 import { isWorldTargetable, toggleWorldTarget, worldTarget } from "./worldTarget.js";
 import { groundItem, isGround } from "../ground.js";
 
 /*
- * Using an object from the canvas: a control on each placeable the user's creature has an interaction for, as a door
+ * Using an object from the canvas: a control on each placeable the user's creature has a generic action for, as a door
  * has its control. A click does the one thing that can be done now, or asks which; a right click makes it the user's
  * world target. A door keeps core's control: a player's click on a locked door, or right click on any door, always asks.
  * The creature acting is the user's controlled token, else their character's.
  *   game.modules.get("midi-qol-world").api.use(tile);   // as the click
  * The GM has a control on every item on the ground, with or without a creature: dragged, it moves the item to the
- * square it is dropped on; clicked, Edit (the item's sheet) beside the creature's interactions.
+ * square it is dropped on; clicked, Edit (the item's sheet) beside the creature's generic actions.
  */
 
 const LAYER_NAME = "midiObjectControls";
 const ICON = "icons/svg/lever.svg";
 const COLLECTIONS = ["tiles", "regions", "lights", "sounds", "drawings", "notes"] as const;
 type Point = { x: number, y: number };
-type Control = PIXI.Container & { midiTarget: InteractionTarget, midiCentre: Point };
+type Control = PIXI.Container & { midiTarget: GenericActionTarget, midiCentre: Point };
 
-const enabled = () => interactionsOn();
+const enabled = () => genericActionsOn();
 const doorControlsInteract = () => enabled() && setting("doors") === true && setting("doorControls") === true;
 const say = (key: string) => game.i18n?.localize(key) ?? key;
 
@@ -41,33 +41,33 @@ const gmGround = (doc: unknown) => !!game.user?.isGM && isGround(doc);
 const editGround = (doc: unknown) => void groundItem(doc)?.sheet?.render(true);
 
 /** Asks which of several: a button each (one not possible now is listed with its reason); Target for an object that can be one */
-async function choose(offers: InteractionOffer[], doc?: unknown): Promise<string | undefined> {
+async function choose(offers: GenericActionOffer[], doc?: unknown): Promise<string | undefined> {
   const doable = offers.filter(o => !o.reason);
   const refused = offers.filter(o => o.reason);
   const escape = foundry.utils.escapeHTML;
   const content = refused.length ? `<ul class="midi-qol-faint">${refused.map(o => `<li>${escape(o.label)}: ${escape(o.reason!)}</li>`).join("")}</ul>` : "";
   const target = [...(isWorldTargetable(doc) ? [{ action: TARGET_CHOICE, label: say(`${MODULE_ID}.Use.${worldTarget() === doc ? "untarget" : "target"}`), icon: "fa-solid fa-crosshairs" }] : []),
     ...(gmGround(doc) ? [{ action: EDIT_CHOICE, label: say("SIDEBAR.Edit"), icon: "fa-solid fa-pen-to-square" }] : [])];
-  if (!doable.length && !target.length) { ui.notifications?.warn(refused[0]?.reason ?? say("midi-qol.Interactions.Reason.unknown")); return undefined; }
+  if (!doable.length && !target.length) { ui.notifications?.warn(refused[0]?.reason ?? say("midi-qol.GenericActions.Reason.unknown")); return undefined; }
   const picked = await foundry.applications.api.DialogV2.wait({
-    window: { title: say("midi-qol.Interactions.Title") }, content, rejectClose: false,
+    window: { title: say("midi-qol.GenericActions.Title") }, content, rejectClose: false,
     buttons: [...doable.map(o => ({ action: o.id, label: o.label, icon: o.icon })), ...target]
   } as never);
   return typeof picked === "string" ? picked : undefined;
 }
 
 /** The acting creature uses the object: the one thing it can do now, or the user's choice (ask: always the choice) */
-export async function useObject(ref: unknown, subject = actingToken(), { ask = false }: { ask?: boolean } = {}): Promise<InteractionResult | undefined> {
+export async function useObject(ref: unknown, subject = actingToken(), { ask = false }: { ask?: boolean } = {}): Promise<GenericActionResult | undefined> {
   // The GM with no creature acting: their ground item's sheet
-  if (!subject && gmGround(ref)) { editGround(ref); return { done: true } as InteractionResult; }
+  if (!subject && gmGround(ref)) { editGround(ref); return { done: true } as GenericActionResult; }
   if (!subject) { ui.notifications?.warn(say(`${MODULE_ID}.Use.noToken`)); return undefined; }
-  const offers = MidiQOL.interactions.available(subject, ref as never);
+  const offers = MidiQOL.genericActions.available(subject, ref as never);
   const doable = offers.filter(o => !o.reason);
   const id = !ask && !gmGround(ref) && doable.length === 1 && offers.length === 1 ? doable[0].id : await choose(offers, ref);
   if (!id) return undefined;
-  if (id === TARGET_CHOICE) { await toggleWorldTarget(ref as never); return { done: true } as InteractionResult; }
-  if (id === EDIT_CHOICE) { editGround(ref); return { done: true } as InteractionResult; }
-  const result = await MidiQOL.interactions.run(id, subject, ref as never);
+  if (id === TARGET_CHOICE) { await toggleWorldTarget(ref as never); return { done: true } as GenericActionResult; }
+  if (id === EDIT_CHOICE) { editGround(ref); return { done: true } as GenericActionResult; }
+  const result = await MidiQOL.genericActions.run(id, subject, ref as never);
   if (!result.done && result.reason) ui.notifications?.warn(result.reason);
   return result;
 }
@@ -77,7 +77,7 @@ export async function useObject(ref: unknown, subject = actingToken(), { ask = f
 let layer: PIXI.Container | undefined;
 
 /** Whether this user may know the object is there */
-function known(doc: InteractionTarget, subject: TokenDocument.Implementation): boolean {
+function known(doc: GenericActionTarget, subject: TokenDocument.Implementation): boolean {
   if (game.user?.isGM) return true;
   if ((doc as { hidden?: boolean }).hidden === true) return false;
   return !(typeof searchFlag(doc as never)?.dc === "number" && stillHidden(doc as never, subject.disposition));
@@ -85,7 +85,7 @@ function known(doc: InteractionTarget, subject: TokenDocument.Implementation): b
 
 const seen = (centre: Point) => !!game.user?.isGM || !canvas?.visibility?.tokenVision || !!canvas.visibility.testVisibility(centre as never, { tolerance: 2 } as never);
 
-function control(doc: InteractionTarget, centre: Point): Control {
+function control(doc: GenericActionTarget, centre: Point): Control {
   const s = canvas!.dimensions!.uiScale;
   const size = 32 * s;
   const icon = new PIXI.Container() as Control;
@@ -146,7 +146,7 @@ function dragGround(icon: Control, tile: TileDocument.Implementation, down: PIXI
   stage.on("pointerupoutside", up);
 }
 
-/** Redraws the controls: one on each placeable the acting creature has an interaction for (the token layer only) */
+/** Redraws the controls: one on each placeable the acting creature has a generic action for (the token layer only) */
 export function drawObjectControls(): number {
   if (!canvas?.ready || !canvas.interface) return 0;
   if (!layer || layer.destroyed || layer.parent !== canvas.interface) {
@@ -160,9 +160,9 @@ export function drawObjectControls(): number {
   const subject = onTokens ? actingToken() : undefined;
   if (!onTokens || !canvas.scene || (!subject && !game.user?.isGM)) return 0;
   for (const name of COLLECTIONS) {
-    for (const doc of canvas.scene[name].contents as unknown as InteractionTarget[]) {
+    for (const doc of canvas.scene[name].contents as unknown as GenericActionTarget[]) {
       const centre = (doc as { object?: { center?: Point } | null }).object?.center;
-      const usable = !!subject && known(doc, subject) && MidiQOL.interactions.has(subject, doc);
+      const usable = !!subject && known(doc, subject) && MidiQOL.genericActions.has(subject, doc);
       if (!centre || (!usable && !gmGround(doc))) continue;
       const icon = layer.addChild(control(doc, { x: centre.x, y: centre.y }));
       icon.visible = seen(icon.midiCentre);
@@ -181,14 +181,14 @@ function refreshSeen() {
 let pending: ReturnType<typeof setTimeout> | undefined;
 const redraw = () => { clearTimeout(pending); pending = setTimeout(drawObjectControls, 50); };
 
-/* Doors: core's control, with the list for what core's click doesn't do. With Door controls use the interactions, a
+/* Doors: core's control, with the list for what core's click doesn't do. With Door controls use the generic actions, a
  * player's click on an unlocked door is the creature's Open or Close (reach, cost, its trap, its events); with no
- * creature or no such interaction for it, the click is core's */
+ * creature or no such generic action for it, the click is core's */
 
 type DoorControl = { wall: { document: WallDocument.Implementation } };
 function doorAsks(control: DoorControl): boolean {
   const subject = enabled() && !game.user?.isGM && !game.paused ? actingToken() : undefined;
-  if (!subject || !MidiQOL.interactions.has(subject, control.wall.document)) return false;
+  if (!subject || !MidiQOL.genericActions.has(subject, control.wall.document)) return false;
   void useObject(control.wall.document, subject, { ask: true });
   return true;
 }
@@ -199,11 +199,11 @@ function doorInteracts(control: DoorControl, event: PIXI.FederatedPointerEvent):
   if (event.button !== 0 || wall.ds === states.LOCKED || !doorControlsInteract() || game.user?.isGM || game.paused || !game.user?.can("WALL_DOORS")) return false;
   const subject = actingToken();
   const id = `${DOOR_LOCK}.${wall.ds === states.OPEN ? "close" : "open"}`;
-  const offer = subject ? MidiQOL.interactions.available(subject, wall as never).find(o => o.id === id) : undefined;
+  const offer = subject ? MidiQOL.genericActions.available(subject, wall as never).find(o => o.id === id) : undefined;
   if (!subject || !offer) return false;
   event.stopPropagation();
   if (offer.reason) ui.notifications?.warn(offer.reason);
-  else void MidiQOL.interactions.run(id, subject, wall as never).then(result => { if (!result.done && result.reason) ui.notifications?.warn(result.reason); });
+  else void MidiQOL.genericActions.run(id, subject, wall as never).then(result => { if (!result.done && result.reason) ui.notifications?.warn(result.reason); });
   return true;
 }
 function doorMouseDown(this: DoorControl, wrapped: (event: PIXI.FederatedPointerEvent) => unknown, event: PIXI.FederatedPointerEvent) {

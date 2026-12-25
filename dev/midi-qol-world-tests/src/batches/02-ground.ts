@@ -14,7 +14,7 @@ export function registerGroundTests(quench: any) {
         let me: any, savedCurrency: any, savedDragDrop: any;
         const grid = () => canvas.grid.size;
         const ground = () => api().ground;
-        const offered = (target: any) => MidiQOL.interactions.available(me, target);
+        const offered = (target: any) => MidiQOL.genericActions.available(me, target);
         const offer = (target: any, id: any) => offered(target).find((o: any) => o.id === id);
         const mine = (name: any) => me.actor.items.find((i: any) => i.name === `${PREFIX}${name}`);
         const worldItem = (name: any) => game.items.find((i: any) => i.name === `${PREFIX}${name}`);
@@ -86,7 +86,7 @@ export function registerGroundTests(quench: any) {
                 assert.isTrue(game.folders.get(placed.folder?.id)?.getFlag(MOD, 'groundFolder'), 'in the ground folder');
                 assert.equal(tile.texture.src, placed.img, 'shows the item');
                 assert.equal(tile.x, me.x + 1.5 * grid(), 'centred on its square');
-                assert.equal(MidiQOL.interactions.targetKind(me, tile), 'midi-qol-world.ground');
+                assert.equal(MidiQOL.genericActions.targetKind(me, tile), 'midi-qol-world.ground');
             });
 
             it('2.2 dropped off a character: moved, not copied; picking it up (the object interaction) puts it back and removes the tile and world item', async function (this: any) {
@@ -97,7 +97,7 @@ export function registerGroundTests(quench: any) {
                 assert.notOk(mine('Dagger'), 'off the character');
                 assert.ok(worldItem('Dagger'), 'in the world');
                 assert.ok(offer(tile, PICK_UP), 'Pick up offered');
-                const result = await MidiQOL.interactions.run(PICK_UP, me, tile);
+                const result = await MidiQOL.genericActions.run(PICK_UP, me, tile);
                 assert.isTrue(result.done, result.reason);
                 assert.ok(await until(() => mine('Dagger')), 'back on the character');
                 assert.isFalse(mine('Dagger').system.equipped, 'not equipped');
@@ -120,12 +120,12 @@ export function registerGroundTests(quench: any) {
                 const fastForward = [...(MidiQOL.configSettings().gmAutoFastForward ?? [])];
                 MidiQOL.configSettings().gmAutoFastForward = [...new Set([...fastForward, 'tool', 'skill', 'check'])];
                 cleanup.push(() => { MidiQOL.configSettings().gmAutoFastForward = fastForward; });
-                assert.isTrue((await MidiQOL.interactions.run(`${LOCK}.pick`, me, tile)).done, 'picked');
+                assert.isTrue((await MidiQOL.genericActions.run(`${LOCK}.pick`, me, tile)).done, 'picked');
                 assert.ok(await until(() => api().locks.state(LOCK, tile) === 'closed'), 'unlocked');
-                assert.isTrue((await MidiQOL.interactions.run(`${LOCK}.open`, me, tile)).done, 'opened');
+                assert.isTrue((await MidiQOL.genericActions.run(`${LOCK}.open`, me, tile)).done, 'opened');
                 assert.ok(await until(() => offer(tile, TAKE)), 'open: Take offered');
                 const gp = me.actor.system.currency.gp;
-                const result = await MidiQOL.interactions.run(TAKE, me, tile, { items: 'all', currency: { gp: 10 } });
+                const result = await MidiQOL.genericActions.run(TAKE, me, tile, { items: 'all', currency: { gp: 10 } });
                 assert.isTrue(result.done, result.reason);
                 assert.ok(await until(() => mine('Gem') && mine('Rope')), 'the contents taken');
                 assert.equal(me.actor.system.currency.gp, gp + 10, '10 gp taken');
@@ -183,7 +183,7 @@ export function registerGroundTests(quench: any) {
                 assert.deepEqual(offers().map((o: any) => o.label), [`Drop ${PREFIX}Shield`], 'offered for the equipped shield');
                 const pilesBefore = new Set(canvas.scene.tokens.map((t: any) => t.id));
                 const itemPiles = game.modules.get('item-piles')?.active && game.settings.get('item-piles', 'enableDroppingItems');
-                const result = await MidiQOL.interactions.run(`${DROP}#${shield.id}`, me, me);
+                const result = await MidiQOL.genericActions.run(`${DROP}#${shield.id}`, me, me);
                 assert.isTrue(result.done, result.reason);
                 assert.notOk(mine('Shield'), 'out of its inventory');
                 if (itemPiles) {
@@ -197,7 +197,7 @@ export function registerGroundTests(quench: any) {
                     await game.settings.set('item-piles', 'enableDroppingItems', false);
                     cleanup.push(() => game.settings.set('item-piles', 'enableDroppingItems', true));
                     const second = await giveShield();
-                    assert.isTrue((await MidiQOL.interactions.run(`${DROP}#${second.id}`, me, me)).done);
+                    assert.isTrue((await MidiQOL.genericActions.run(`${DROP}#${second.id}`, me, me)).done);
                 }
                 const tile = canvas.scene.tiles.find((t: any) => ground().groundItem(t)?.name === `${PREFIX}Shield`);
                 assert.ok(tile, 'a ground item');
@@ -229,7 +229,7 @@ export function registerGroundTests(quench: any) {
                 };
                 const drop = async () => {
                     const [shield] = await me.actor.createEmbeddedDocuments('Item', [{ name: `${PREFIX}Shield`, type: 'equipment', system: { type: { value: 'shield' }, equipped: true } }]);
-                    return MidiQOL.interactions.run(`${DROP}#${shield.id}`, me, me);
+                    return MidiQOL.genericActions.run(`${DROP}#${shield.id}`, me, me);
                 };
                 await game.settings.set(MOD, 'shieldDropFree', false);
                 let combat = await fight();
@@ -262,7 +262,7 @@ export function registerGroundTests(quench: any) {
                 const fastForward = [...(MidiQOL.configSettings().gmAutoFastForward ?? [])];
                 MidiQOL.configSettings().gmAutoFastForward = [...new Set([...fastForward, 'tool', 'skill', 'check'])];
                 cleanup.push(() => { MidiQOL.configSettings().gmAutoFastForward = fastForward; });
-                assert.isTrue((await MidiQOL.interactions.run(`${CARRIED}.pick`, me, box)).done, 'picked');
+                assert.isTrue((await MidiQOL.genericActions.run(`${CARRIED}.pick`, me, box)).done, 'picked');
                 assert.ok(await until(() => api().locks.state(CARRIED, box) === 'closed'), 'unlocked');
                 const app = settingsFor(box);
                 await app.render({ force: true });
@@ -300,7 +300,7 @@ export function registerGroundTests(quench: any) {
                 assert.isTrue(await playerDo('docUpdate', { uuid: gem.uuid, changes: { 'system.container': null } }), 'and takes the gem out');
             });
 
-            it('2.10 the GM\'s control on an item on the ground, with no token selected: a click opens its sheet; dragged, it moves to the square it is let go on; with a token, Edit is offered beside its interactions', async function (this: any) {
+            it('2.10 the GM\'s control on an item on the ground, with no token selected: a click opens its sheet; dragged, it moves to the square it is let go on; with a token, Edit is offered beside its generic actions', async function (this: any) {
                 await testMessage('2.10', 'GM moves and edits a ground item');
                 this.timeout(30000);
                 const [gem] = await Item.createDocuments([{ name: `${PREFIX}Loose Gem`, type: 'loot' }]);
@@ -325,7 +325,7 @@ export function registerGroundTests(quench: any) {
                 canvas.stage.emit('pointermove', fake(at.x, at.y + grid()));
                 canvas.stage.emit('pointerup', fake(at.x, at.y + grid()));
                 assert.ok(await until(() => tile.x === before.x && tile.y === before.y + grid()), `moved a square (${tile.x},${tile.y} from ${before.x},${before.y})`);
-                // With a token acting: Edit beside its interactions
+                // With a token acting: Edit beside its generic actions
                 me.object.control({ releaseOthers: true });
                 cleanup.push(() => canvas.tokens.releaseAll());
                 const asked = api().use(tile, { ask: true });
@@ -428,9 +428,9 @@ export function registerGroundTests(quench: any) {
                 const tile = await dropBeside(await chest({ state: 'closed' }));
                 await api().targets.world.set(tile);
                 cleanup.push(() => api().targets.world.clear());
-                const ids = async () => ((await MidiQOL.turnModel.get(me))?.interactions.target ?? []).map((o: any) => o.id);
+                const ids = async () => ((await MidiQOL.turnModel.get(me))?.genericActions.target ?? []).map((o: any) => o.id);
                 assert.ok(await until(async () => (await ids()).includes(`${LOCK}.open`)), 'Open offered');
-                assert.isTrue((await MidiQOL.interactions.run(`${LOCK}.open`, me, tile)).done, 'opened');
+                assert.isTrue((await MidiQOL.genericActions.run(`${LOCK}.open`, me, tile)).done, 'opened');
                 await wait(300);
                 const now = await ids();
                 assert.includeMembers(now, [`${LOCK}.close`, TAKE], `after opening: ${now.join(', ')}`);

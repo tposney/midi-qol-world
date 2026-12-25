@@ -11,7 +11,7 @@ export function registerLootTests(quench: any) {
         const cleanup: (() => any)[] = [];
         let me: any, saved: any;
         const grid = () => canvas.grid.size;
-        const offered = (subject: any, target: any) => MidiQOL.interactions.available(subject, target);
+        const offered = (subject: any, target: any) => MidiQOL.genericActions.available(subject, target);
         const lootOffer = (subject: any, target: any) => offered(subject, target).find((o: any) => o.id === LOOT);
 
         /** A body: a new token of Orc2's (unlinked) actor, squares to the east of actor1, with things to take */
@@ -80,7 +80,7 @@ export function registerLootTests(quench: any) {
                 await game.settings.set(MOD, 'lootProvider', 'midi-qol-world.own');
                 const corpse = await body();
                 const gp = me.actor.system.currency.gp;
-                const result = await MidiQOL.interactions.run(LOOT, me, corpse, { items: 'all', currency: { gp: 5 } });
+                const result = await MidiQOL.genericActions.run(LOOT, me, corpse, { items: 'all', currency: { gp: 5 } });
                 assert.isTrue(result.done, result.reason);
                 assert.ok(await until(() => mine('Sword') && mine('Bag') && mine('Gem')), 'sword, bag and gem taken');
                 assert.equal(mine('Gem').system.container, mine('Bag').id, 'the gem still in the bag');
@@ -96,7 +96,7 @@ export function registerLootTests(quench: any) {
                 this.timeout(20000);
                 await game.settings.set(MOD, 'lootProvider', 'midi-qol-world.own');
                 const corpse = await body();
-                const running = MidiQOL.interactions.run(LOOT, me, corpse);
+                const running = MidiQOL.genericActions.run(LOOT, me, corpse);
                 const dialog = await until(() => openApp('.midi-qol-world-loot'));
                 assert.ok(dialog, 'the loot window');
                 const sword = corpse.actor.items.find((i: any) => i.name === `${PREFIX}Sword`);
@@ -111,22 +111,22 @@ export function registerLootTests(quench: any) {
                 assert.isTrue(carries(corpse, 'Sword'));
             });
 
-            it('1.4 with Item Piles: the body becomes a pile, Item Piles\' window opens for the looter, and a pile is a pile (no creature interactions)', async function (this: any) {
+            it('1.4 with Item Piles: the body becomes a pile, Item Piles\' window opens for the looter, and a pile is a pile (no creature generic actions)', async function (this: any) {
                 await testMessage('1.4', 'Item Piles provider');
                 this.timeout(30000);
                 if (!game.modules.get('item-piles')?.active) this.skip();
                 await game.settings.set(MOD, 'lootProvider', 'auto');
                 const corpse = await body();
                 assert.equal(MidiQOL.services.activeProviderId(LOOT), 'midi-qol-world.itemPiles', 'Item Piles chosen automatically');
-                const result = await MidiQOL.interactions.run(LOOT, me, corpse);
+                const result = await MidiQOL.genericActions.run(LOOT, me, corpse);
                 assert.isTrue(result.done, result.reason);
                 assert.isTrue(game.itempiles.API.isValidItemPile(corpse), 'a pile now');
                 const windows = () => [...Object.values(ui.windows), ...foundry.applications.instances.values()].filter((a: any) => /ItemPile/i.test(a.constructor.name) && a.rendered);
                 assert.ok(await until(() => windows().length), 'Item Piles\' window');
                 for (const app of windows()) await app.close();
-                assert.equal(MidiQOL.interactions.targetKind(me, corpse), 'midi-qol-world.pile');
-                const creatureOnly = MidiQOL.interactions.list().filter((i: any) => i.targets.includes('creature') && !i.targets.includes('midi-qol-world.pile')).map((i: any) => i.id);
-                assert.notOk(offered(me, corpse).some((o: any) => creatureOnly.includes(o.id)), 'no creature interactions against a pile');
+                assert.equal(MidiQOL.genericActions.targetKind(me, corpse), 'midi-qol-world.pile');
+                const creatureOnly = MidiQOL.genericActions.list().filter((i: any) => i.targets.includes('creature') && !i.targets.includes('midi-qol-world.pile')).map((i: any) => i.id);
+                assert.notOk(offered(me, corpse).some((o: any) => creatureOnly.includes(o.id)), 'no creature generic actions against a pile');
                 assert.ok(lootOffer(me, corpse), 'Loot still offered');
                 // Up again: a creature once more, no longer a pile to loot
                 await corpse.actor.update({ 'system.attributes.hp.value': 5 });
@@ -153,9 +153,9 @@ export function registerLootTests(quench: any) {
 
             /** Loot's range on the GM's row, for the test */
             async function lootRange(range: number) {
-                const stored = game.settings.get('midi-qol', 'interactionReach')?.[LOOT];
-                await MidiQOL.interactions.reach.set(LOOT, { range });
-                cleanup.push(async () => { await MidiQOL.interactions.reach.set(LOOT, null); if (stored) await MidiQOL.interactions.reach.set(LOOT, stored); });
+                const stored = game.settings.get('midi-qol', 'genericActionReach')?.[LOOT];
+                await MidiQOL.genericActions.reach.set(LOOT, { range });
+                cleanup.push(async () => { await MidiQOL.genericActions.reach.set(LOOT, null); if (stored) await MidiQOL.genericActions.reach.set(LOOT, stored); });
             }
             /** Loot in sight on, with the module's own window, Loot's range 30 feet */
             async function inSight() {
@@ -241,7 +241,7 @@ export function registerLootTests(quench: any) {
                 const near = await body({ squares: 2, gp: 4, name: 'near' });
                 const far = await body({ squares: 4, gp: 6, name: 'far' });
                 const gp = me.actor.system.currency.gp;
-                const result = await MidiQOL.interactions.run(IN_SIGHT, me, undefined, { items: 'all' });
+                const result = await MidiQOL.genericActions.run(IN_SIGHT, me, undefined, { items: 'all' });
                 assert.isTrue(result.done, result.reason);
                 assert.ok(await until(() => me.actor.items.filter((i: any) => i.name === `${PREFIX}Sword`).length === 2), 'both swords taken');
                 assert.equal(me.actor.items.filter((i: any) => i.name === `${PREFIX}Gem`).length, 2, 'both gems, in their bags');
@@ -259,7 +259,7 @@ export function registerLootTests(quench: any) {
                 const gp = me.actor.system.currency.gp;
                 const drawn = () => (globalThis as any).canvas.controls.children.length;
                 const before = drawn();
-                const running = MidiQOL.interactions.run(IN_SIGHT, me);
+                const running = MidiQOL.genericActions.run(IN_SIGHT, me);
                 const dialog = await until(() => openApp('.midi-qol-world-loot'));
                 assert.ok(dialog, 'the loot window');
                 assert.equal(drawn(), before + 1, 'the bodies are ringed while the window is open');
@@ -307,10 +307,10 @@ export function registerLootTests(quench: any) {
                 assert.sameMembers(api().loot.destinations(me.actor), [me.actor, party], 'the looter and its group');
                 const corpse = await body();
                 const gp = me.actor.system.currency.gp;
-                await MidiQOL.interactions.run(LOOT, me, corpse, { items: 'all', to: others.uuid });
+                await MidiQOL.genericActions.run(LOOT, me, corpse, { items: 'all', to: others.uuid });
                 await wait(500);
                 assert.isTrue(carries(corpse, 'Sword') && !has(others, 'Sword') && !mine('Sword'), 'not to a group the looter is not in');
-                const result = await MidiQOL.interactions.run(LOOT, me, corpse, { items: 'all', currency: { gp: 5 }, to: party.uuid });
+                const result = await MidiQOL.genericActions.run(LOOT, me, corpse, { items: 'all', currency: { gp: 5 }, to: party.uuid });
                 assert.isTrue(result.done, result.reason);
                 assert.ok(await until(() => has(party, 'Sword') && has(party, 'Bag') && has(party, 'Gem')), 'sword, bag and gem in the group\'s inventory');
                 assert.notOk(mine('Sword') || mine('Bag'), 'not on the looter');
@@ -326,7 +326,7 @@ export function registerLootTests(quench: any) {
                 await game.settings.set(MOD, 'loot', true);
                 await game.settings.set(MOD, 'lootProvider', 'midi-qol-world.own');
                 const corpse = await body();
-                let running = MidiQOL.interactions.run(LOOT, me, corpse);
+                let running = MidiQOL.genericActions.run(LOOT, me, corpse);
                 let dialog = await until(() => openApp('.midi-qol-world-loot'));
                 assert.notOk(dialog.element.querySelector("select[name='to']"), 'in no group: not asked');
                 dialog.element.querySelector('[data-select="all"]').click();
@@ -338,7 +338,7 @@ export function registerLootTests(quench: any) {
                 await inSight();
                 await body({ squares: 2, gp: 4, name: 'near' });
                 await body({ squares: 4, gp: 6, name: 'far' });
-                running = MidiQOL.interactions.run(IN_SIGHT, me);
+                running = MidiQOL.genericActions.run(IN_SIGHT, me);
                 dialog = await until(() => openApp('.midi-qol-world-loot'));
                 const select = dialog.element.querySelector("select[name='to']");
                 assert.ok(select, 'asked who gets it');
@@ -352,12 +352,12 @@ export function registerLootTests(quench: any) {
                 assert.equal(me.actor.items.filter((i: any) => i.name === `${PREFIX}Sword`).length, 1, 'nothing more on the looter');
             });
 
-            it('1.12 Interaction reach in the module\'s settings: its interactions\' rows (lock actions one per group), saved to midi\'s rule; a row put back to its default is no longer stored', async function (this: any) {
-                await testMessage('1.12', 'Interaction reach window');
+            it('1.12 Generic action reach in the module\'s settings: its generic actions\' rows (lock actions one per group), saved to midi\'s rule; a row put back to its default is no longer stored', async function (this: any) {
+                await testMessage('1.12', 'Generic action reach window');
                 this.timeout(30000);
-                const stored = () => game.settings.get('midi-qol', 'interactionReach') ?? {};
+                const stored = () => game.settings.get('midi-qol', 'genericActionReach') ?? {};
                 const was = foundry.utils.deepClone(stored());
-                cleanup.push(() => game.settings.set('midi-qol', 'interactionReach', was));
+                cleanup.push(() => game.settings.set('midi-qol', 'genericActionReach', was));
                 const Menu = game.settings.menus.get(`${MOD}.reach`)?.type;
                 assert.ok(Menu, 'the settings menu');
                 const open = async () => { const app = new Menu(); await app.render({ force: true }); cleanup.push(() => app.close()); return app; };
@@ -373,13 +373,13 @@ export function registerLootTests(quench: any) {
                 assert.equal(loot.querySelector('select').value, 'feet');
                 loot.querySelector("input[type='number']").value = 30;
                 app.element.requestSubmit();
-                assert.ok(await until(() => MidiQOL.interactions.reach.rule(LOOT).range === 30), 'Loot reaches 30 feet');
-                assert.isTrue(MidiQOL.interactions.reach.rule(LOOT).sight, 'still needs sight');
+                assert.ok(await until(() => MidiQOL.genericActions.reach.rule(LOOT).range === 30), 'Loot reaches 30 feet');
+                assert.isTrue(MidiQOL.genericActions.reach.rule(LOOT).sight, 'still needs sight');
                 app = await open();
                 assert.equal(row(app, LOOT).querySelector("input[type='number']").value, '30', 'shown when reopened');
                 row(app, LOOT).querySelector("input[type='number']").value = 0;
                 app.element.requestSubmit();
-                assert.ok(await until(() => MidiQOL.interactions.reach.rule(LOOT).range === 'any'), '0 feet: no limit');
+                assert.ok(await until(() => MidiQOL.genericActions.reach.rule(LOOT).range === 'any'), '0 feet: no limit');
                 app = await open();
                 assert.equal(row(app, LOOT).querySelector('select').value, 'any', 'shown as any distance');
                 row(app, LOOT).querySelector('select').value = 'feet';

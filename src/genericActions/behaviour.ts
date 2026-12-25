@@ -1,4 +1,4 @@
-import type { ActionHandler, ActionModel, EventDefinition, FoundEntry, InteractionContext } from "@midi-qol/types";
+import type { ActionHandler, ActionModel, EventDefinition, FoundEntry, GenericActionContext } from "@midi-qol/types";
 import { MODULE_ID } from "../constants.js";
 import { asGM, registerGMHandler, requester, type SocketContext } from "../socket.js";
 import { partOf, partPath, RECORD } from "./record.js";
@@ -8,7 +8,7 @@ import { behaviourPicker } from "./objectBehaviours.js";
 
 /*
  * What an object does, as midi entries on its record (`flags.midi-qol-world.interactable.entries`): the same rules
- * items and effects use, at the object's events. A use entry (`on: "object.used"`) is an interaction offered on the
+ * items and effects use, at the object's events. A use entry (`on: "object.used"`) is a generic action offered on the
  * object under its own label ("Pull the lever"), held to the object's access and reach and costing what its `takes`
  * says (the free object interaction unless told otherwise); its actions run with the creature using it as the actor.
  * The object has named states (`state: { states, value }`); a change of state is the `object.state` event, its
@@ -28,7 +28,7 @@ export const LOCK_EVENTS = {
   picked: "object.picked", forced: "object.forced", trapFound: "object.trapFound", trapTriggered: "object.trapTriggered",
   trapDisarmed: "object.trapDisarmed", broken: "object.broken"
 } as const;
-const USE_INTERACTION = `${MODULE_ID}.object.use`;
+const USE_ACTION = `${MODULE_ID}.object.use`;
 
 type Entry = { id: string, on: string | string[], label?: string, description?: string, takes?: string, do: unknown[], [key: string]: unknown };
 type SceneDoc = foundry.abstract.Document.Any & { uuid: string, parent?: unknown, name?: string, update(changes: object, options?: object): Promise<unknown> };
@@ -264,11 +264,11 @@ function actionModels(): Record<string, { label: string, model: ActionModel, ini
   };
 }
 
-/* The use interaction */
+/* The use generic action */
 
-function registerUseInteraction() {
-  const entryOf = (c: InteractionContext) => useEntries(c.target).find(entry => entry.id === c.options.variant);
-  MidiQOL.interactions.register(USE_INTERACTION, {
+function registerUseGenericAction() {
+  const entryOf = (c: GenericActionContext) => useEntries(c.target).find(entry => entry.id === c.options.variant);
+  MidiQOL.genericActions.register(USE_ACTION, {
     label: `${MODULE_ID}.Object.use`, icon: "fa-solid fa-hand-pointer", targets: ["door", "wall", "tile", "placeable"], range: 5, priority: 30,
     relevant: c => useEntries(c.target).length > 0,
     variants: c => useEntries(c.target).map(entry => ({ id: entry.id, label: entry.label || `${MODULE_ID}.Object.use`, ...(entry.description ? { hint: entry.description } : {}) })),
@@ -344,7 +344,7 @@ function rulesPart(doc: SceneDoc) {
   fieldset.prepend(...behaviourPicker(doc));
   // Its rules' limits are counted on it (midi's flags.midi-qol.entryLimits): what was used, and the GM's reset
   const used = objectLimitCounts(doc, entries);
-  if (used.length) fieldset.append(MidiQOL.interactions.config.status(say("limitsUsed", { used: used.join(", ") }),
+  if (used.length) fieldset.append(MidiQOL.genericActions.config.status(say("limitsUsed", { used: used.join(", ") }),
     { label: say("limitsReset"), onClick: () => doc.update({ "flags.midi-qol.entryLimits": new foundry.data.operators.ForcedDeletion() }) }));
   return { fieldset, label: say("toggle"), hint: say("toggleHint"), on: entries.length > 0 || !!state.states?.length };
 }
@@ -381,7 +381,7 @@ export function registerObjectBehaviourType() {
 
 /** The object's rules edited: midi's Rules part of the object's Midi QOL settings (the entries form, as on items) */
 export function openRulesEditor(doc: SceneDoc) {
-  return MidiQOL.interactions.config.open(doc as unknown as Parameters<typeof MidiQOL.interactions.config.open>[0], "midi-qol.rules");
+  return MidiQOL.genericActions.config.open(doc as unknown as Parameters<typeof MidiQOL.genericActions.config.open>[0], "midi-qol.rules");
 }
 
 /** An object's rules as an entry home: a scene placeable (not a token), its record's entries */
@@ -426,9 +426,9 @@ export function registerObjectBehaviour() {
   for (const [key, { label, model, initial, variants }] of Object.entries(models))
     MidiQOL.entries.registerAction(key, handlers[key] ?? sceneAction(key), { label, model, initial, variants, templates: `${MODULE_ID}.Template.${key}` });
   registerGMHandler("objectAction", gmObjectAction);
-  registerUseInteraction();
+  registerUseGenericAction();
   for (const name of PLACEABLES) Hooks.on(`preUpdate${name}` as never, ((_doc: unknown, changes: Record<string, unknown>) => parseRules(changes)) as never);
-  MidiQOL.interactions.config.registerPart(`${MODULE_ID}.rules`, { order: MidiQOL.interactions.config.parts.rules,
+  MidiQOL.genericActions.config.registerPart(`${MODULE_ID}.rules`, { order: MidiQOL.genericActions.config.parts.rules,
     applies: doc => !!game.user?.isGM && isObjectDocument(doc), build: doc => rulesPart(doc as SceneDoc) });
 }
 

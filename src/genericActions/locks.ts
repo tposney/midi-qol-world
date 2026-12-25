@@ -1,4 +1,4 @@
-import type { ConfigPart, InteractionContext, InteractionDefinition, InteractionTarget, InteractionTargetKind, SearchablesContributor } from "@midi-qol/types";
+import type { ConfigPart, GenericActionContext, GenericActionDefinition, GenericActionTarget, GenericActionTargetKind, SearchablesContributor } from "@midi-qol/types";
 import { MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { inParts, partOf, partPath } from "./record.js";
@@ -14,7 +14,7 @@ import { TRAP_BANDS, trapActivityFor } from "../logic.js";
  * pick it; forceDC: Athletics to force it, breaking the lock; key: its keys, each a key item's identifier or name (keys.ts); the master keys of where it is open it too) and trap (findDC,
  * disarmDC, its item, resets); its state (open, closed, locked) is the holder's own (a door's ds) or the lock part's
  * `state`. Each holder gets
- * the same interactions (`<prefix>.open/close/unlock/lock/pick/force/findTrap/disarm`), rolls, messages, config fields
+ * the same generic actions (`<prefix>.open/close/unlock/lock/pick/force/findTrap/disarm`), rolls, messages, config fields
  * and Search contributor (its armed traps). Doors are one holder (doors.ts); a module's chest another:
  *   game.modules.get("midi-qol-world").api.locks.register("my-module.chest", { kind: "my-module.chest",
  *     holds: doc => ..., all: scene => scene.tiles.filter(...) });
@@ -65,19 +65,19 @@ export type LockAction = typeof LOCK_ACTIONS[number];
 type LockText = LockAction | "trapFound" | "trapLabel" | "spikedFromHere";
 
 export interface LockableDefinition {
-  /** The interaction target kind it is (registerTargetKind) */
-  kind: InteractionTargetKind;
+  /** The generic action target kind it is (registerTargetKind) */
+  kind: GenericActionTargetKind;
   /** The document carrying the record when it isn't the placeable (a chest token's container item: dropped on the map,
    * the item brings its lock and trap); default the placeable */
-  source?(target: InteractionTarget): foundry.abstract.Document.Any | undefined;
+  source?(target: GenericActionTarget): foundry.abstract.Document.Any | undefined;
   /** Whether this document is one (a door, not a plain wall) */
   holds(doc: unknown): boolean;
   /** Its holders on a scene (Search finds their traps) */
-  all(scene: Scene.Implementation): InteractionTarget[];
+  all(scene: Scene.Implementation): GenericActionTarget[];
   /** Its own state (a door's ds); default the lock part's `state`, closed when unset */
-  state?(target: InteractionTarget): LockState;
+  state?(target: GenericActionTarget): LockState;
   /** The changes that put it in a state (a door's ds); default the lock part's `state` */
-  stateChanges?(target: InteractionTarget, state: LockState): Record<string, unknown>;
+  stateChanges?(target: GenericActionTarget, state: LockState): Record<string, unknown>;
   /** Top-level fields of its state a player's change may set through the GM ("ds"); its lock and trap parts always may */
   stateFields?: string[];
   /** It sets its own trap off when it opens, however it is opened (doors: the door control too) */
@@ -85,14 +85,14 @@ export interface LockableDefinition {
   /** It can be spiked shut with iron spikes (doors) */
   spikes?: boolean;
   /** The side of it a creature is on (a door: of its wall), for spikes pulled from the side they were driven in from */
-  side?(target: InteractionTarget, subject: TokenDocument.Implementation): Side | undefined;
+  side?(target: GenericActionTarget, subject: TokenDocument.Implementation): Side | undefined;
   /** Its two sides named for the GM (a door: by compass), who chooses the one it is barred or spiked from */
-  sides?(target: InteractionTarget): { value: Side, label: string }[];
+  sides?(target: GenericActionTarget): { value: Side, label: string }[];
   /** Whether it is in use (doors: the Doors and object interactions setting) */
   enabled?(): boolean;
   /** Lang keys replacing the generic labels and messages ("Open the door") */
   text?: Partial<Record<LockText, string>>;
-  /** Listing order of its interactions (each action below the one before) */
+  /** Listing order of its generic actions (each action below the one before) */
   priority?: number;
 }
 
@@ -113,7 +113,7 @@ export function lockableOf(doc: unknown): string | undefined {
   return undefined;
 }
 
-const sourceOf = (def: LockableDefinition, target: unknown): unknown => def.source?.(target as InteractionTarget) ?? target;
+const sourceOf = (def: LockableDefinition, target: unknown): unknown => def.source?.(target as GenericActionTarget) ?? target;
 /** Whether a stored trap part is a trap: something of it set beyond the form's defaults (a DC, an effect, notes, a
  * band, going off when tampered with). A part saved with only defaults (the window saved with the tab untouched) isn't */
 export function trapIsSet(trap: Trap | undefined): boolean {
@@ -127,10 +127,10 @@ export function lockData(def: LockableDefinition, target: unknown): LockData {
   const trap = stored && trapIsSet(stored) ? stored : undefined;
   return { ...(partOf<LockData>(source, "lock") ?? {}), ...(trap ? { trap } : {}) };
 }
-export function lockState(def: LockableDefinition, target: InteractionTarget): LockState {
+export function lockState(def: LockableDefinition, target: GenericActionTarget): LockState {
   return def.state?.(target) ?? lockData(def, target).state ?? "closed";
 }
-const stateChanges = (def: LockableDefinition, target: InteractionTarget, state: LockState) =>
+const stateChanges = (def: LockableDefinition, target: GenericActionTarget, state: LockState) =>
   def.stateChanges?.(target, state) ?? { [LOCK("state")]: state };
 
 type Updatable = { uuid: string, canUserModify(user: User, action: "update", data?: object): boolean, update(changes: object, options?: object): Promise<unknown> };
@@ -139,7 +139,7 @@ const TRAP = (field: string) => partPath("trap", field);
 const isData = (key: string) => inParts(key, ["lock", "trap"]);
 
 /** A holder's state or data changed (the data on its source), by the GM when this user can't (the updateLockable handler allows only those) */
-export async function updateLockable(prefix: string, target: InteractionTarget, changes: Record<string, unknown>, options: Record<string, unknown> = {}) {
+export async function updateLockable(prefix: string, target: GenericActionTarget, changes: Record<string, unknown>, options: Record<string, unknown> = {}) {
   const def = lockables.get(prefix);
   const doc = target as unknown as Updatable;
   if (!def) return;
@@ -168,7 +168,7 @@ export async function gmUpdateLockable(prefix: string, doc: unknown, changes: Re
 }
 
 type CheckRoll = { total?: number } | undefined;
-async function skill(context: InteractionContext, skillId: string, target?: number): Promise<CheckRoll> {
+async function skill(context: GenericActionContext, skillId: string, target?: number): Promise<CheckRoll> {
   const actor = context.subject.actor as unknown as { rollSkill(config: object, dialog?: object): Promise<CheckRoll[] | null> };
   return (await actor.rollSkill({ skill: skillId, ...(target ? { target } : {}) }))?.[0];
 }
@@ -204,7 +204,7 @@ const canUseTools = (actor: Actor.Implementation | null | undefined) => !!thieve
  * A thieves' tools check: with the creature's tools; without them, one proficient with them rolls with disadvantage
  * (no tools and no proficiency: no roll)
  */
-async function tools(context: InteractionContext, target?: number): Promise<CheckRoll> {
+async function tools(context: GenericActionContext, target?: number): Promise<CheckRoll> {
   const item = thievesTools(context.subject.actor);
   if (!item) {
     if (!toolsProficient(context.subject.actor)) return undefined;
@@ -245,7 +245,7 @@ export function trapItem(uuid: string | undefined): Item.Implementation | undefi
 }
 
 /** The holder's trap goes off on the creature: its item's activity used on it (a TrapWorkflow, on the GM), once unless it resets */
-export async function triggerTrap(prefix: string, target: InteractionTarget, token: TokenDocument.Implementation | undefined) {
+export async function triggerTrap(prefix: string, target: GenericActionTarget, token: TokenDocument.Implementation | undefined) {
   const def = lockables.get(prefix);
   const trap = def && lockData(def, target).trap;
   if (!def || !trap || trap.disarmed) return;
@@ -336,7 +336,7 @@ function trapsContributor(prefix: string, def: LockableDefinition): SearchablesC
     }
   };
 }
-async function markFound(prefix: string, def: LockableDefinition, target: InteractionTarget, finder: TokenDocument.Implementation) {
+async function markFound(prefix: string, def: LockableDefinition, target: GenericActionTarget, finder: TokenDocument.Implementation) {
   const trap = lockData(def, target).trap;
   await updateLockable(prefix, target, { [TRAP("found")]: [...new Set([...(trap?.found ?? []), finder.disposition])] });
   await whisperNotes(trap, "notesFound", finder.name ?? "");
@@ -348,12 +348,12 @@ const ICONS: Record<LockAction, string> = {
   spike: "fa-solid fa-thumbtack", unspike: "fa-solid fa-thumbtack-slash"
 };
 
-/** Each action's reach row on midi's Interactions tab, shared by every lockable kind (open and close, lock and unlock share one) */
+/** Each action's reach row on midi's Generic Actions tab, shared by every lockable kind (open and close, lock and unlock share one) */
 const REACH_GROUPS: Record<LockAction, string> = { open: "openClose", close: "openClose", unlock: "key", lock: "key", pick: "pick", force: "force", findTrap: "findTrap", disarm: "disarm",
   spike: "spike", unspike: "spike" };
 
 type Snapshot = { state: LockState, broken: boolean, found: boolean, disarmed: boolean };
-const snapshot = (def: LockableDefinition, target: InteractionTarget, disposition: number): Snapshot => {
+const snapshot = (def: LockableDefinition, target: GenericActionTarget, disposition: number): Snapshot => {
   const data = lockData(def, target);
   return { state: lockState(def, target), broken: !!data.broken, found: !!data.trap?.found?.includes(disposition), disarmed: !!data.trap?.disarmed };
 };
@@ -371,7 +371,7 @@ export function stateEvents(from: LockState, to: LockState, action = ""): string
 }
 
 /** What a lock action did, as the holder's events: its new state, a pick or force that worked, a trap found or disarmed */
-async function raiseLockEvents(action: string, before: Snapshot, after: Snapshot, target: InteractionTarget, subject: TokenDocument.Implementation) {
+async function raiseLockEvents(action: string, before: Snapshot, after: Snapshot, target: GenericActionTarget, subject: TokenDocument.Implementation) {
   const events = stateEvents(before.state, after.state, action);
   if (after.found && !before.found) events.push(LOCK_EVENTS.trapFound);
   if (after.disarmed && !before.disarmed && action === "disarm") events.push(LOCK_EVENTS.trapDisarmed);
@@ -379,44 +379,44 @@ async function raiseLockEvents(action: string, before: Snapshot, after: Snapshot
   for (const event of events) await runObjectEvent(event, doc, subject.actor, { by: subject.uuid, action, from: before.state, to: after.state });
 }
 
-/** A lockable kind: its interactions and its Search contributor. Returns its unregistration */
+/** A lockable kind: its generic actions and its Search contributor. Returns its unregistration */
 export function registerLockable(prefix: string, def: LockableDefinition): () => void {
   lockables.set(prefix, def);
-  const data = (c: InteractionContext) => lockData(def, c.target);
-  const state = (c: InteractionContext) => lockState(def, c.target!);
-  const trap = (c: InteractionContext) => data(c).trap;
-  const armed = (c: InteractionContext) => { const t = trap(c); return !!t && !t.disarmed; };
-  const found = (c: InteractionContext) => !!trap(c)?.found?.includes(c.subject.disposition);
+  const data = (c: GenericActionContext) => lockData(def, c.target);
+  const state = (c: GenericActionContext) => lockState(def, c.target!);
+  const trap = (c: GenericActionContext) => data(c).trap;
+  const armed = (c: GenericActionContext) => { const t = trap(c); return !!t && !t.disarmed; };
+  const found = (c: GenericActionContext) => !!trap(c)?.found?.includes(c.subject.disposition);
   // On the side the spikes were driven in from (none recorded: no side may pull them)
   /** The keys that open it: its own, and the master keys of where it is */
-  const keys = (c: InteractionContext) => [...keyList(data(c).key), ...masterKeys(c.target)];
-  const fromSpikedSide = (c: InteractionContext) => {
+  const keys = (c: GenericActionContext) => [...keyList(data(c).key), ...masterKeys(c.target)];
+  const fromSpikedSide = (c: GenericActionContext) => {
     const from = data(c).spikedFrom;
     return !!from && def.side?.(c.target!, c.subject) === from;
   };
   // A failed pick or force sets off a trap that goes off when tampered with
-  const tampered = async (c: InteractionContext) => { if (armed(c) && trap(c)?.trigger === "tamper") await triggerTrap(prefix, c.target!, c.subject); };
+  const tampered = async (c: GenericActionContext) => { if (armed(c) && trap(c)?.trigger === "tamper") await triggerTrap(prefix, c.target!, c.subject); };
   // Marked with who did it, and that its events are raised here (a door's updateWall doesn't raise them again)
-  const update = (c: InteractionContext, changes: Record<string, unknown>) => updateLockable(prefix, c.target!, changes, { midiOpener: c.subject.uuid, midiEvents: true });
-  const open = async (c: InteractionContext, extra: Record<string, unknown> = {}) => {
+  const update = (c: GenericActionContext, changes: Record<string, unknown>) => updateLockable(prefix, c.target!, changes, { midiOpener: c.subject.uuid, midiEvents: true });
+  const open = async (c: GenericActionContext, extra: Record<string, unknown> = {}) => {
     await update(c, { ...stateChanges(def, c.target!, "open"), ...extra });
     if (!def.triggersOnOpen) await triggerTrap(prefix, c.target!, c.subject);
   };
   const base = def.priority ?? 20;
   const ids: string[] = [];
-  const action = (id: LockAction, definition: Omit<InteractionDefinition, "targets" | "label" | "relevant"> & { relevant: (c: InteractionContext) => boolean }) => {
+  const action = (id: LockAction, definition: Omit<GenericActionDefinition, "targets" | "label" | "relevant"> & { relevant: (c: GenericActionContext) => boolean }) => {
     ids.push(`${prefix}.${id}`);
     const tracked = isTried(id);
-    const actorId = (c: InteractionContext) => c.subject.actor?.uuid ?? "";
+    const actorId = (c: GenericActionContext) => c.subject.actor?.uuid ?? "";
     // The holder's events for what the action did (its lock state and trap before and after), for the creature that did it
     const run = definition.run;
-    const withEvents = run ? async (c: InteractionContext) => {
+    const withEvents = run ? async (c: GenericActionContext) => {
       const before = snapshot(def, c.target!, c.subject.disposition);
       const result = await run(c);
       if (result !== false && def.holds(c.target)) await raiseLockEvents(id, before, snapshot(def, c.target!, c.subject.disposition), c.target!, c.subject);
       return result;
     } : undefined;
-    MidiQOL.interactions.register(`${prefix}.${id}`, {
+    MidiQOL.genericActions.register(`${prefix}.${id}`, {
       label: textKey(def, id), icon: ICONS[id], targets: def.kind, range: 5,
       reachGroup: { id: `${MODULE_ID}.lock.${REACH_GROUPS[id]}`, label: lockKey(`reach.${REACH_GROUPS[id]}`) }, priority: base - LOCK_ACTIONS.indexOf(id), ...definition,
       ...(withEvents ? { run: withEvents } : {}),
@@ -514,7 +514,7 @@ export function registerLockable(prefix: string, def: LockableDefinition): () =>
   MidiQOL.services.register("searchables", `${prefix}.traps`, trapsContributor(prefix, def), { label: `${prefix}: traps` });
   return () => {
     lockables.delete(prefix);
-    for (const id of ids) MidiQOL.interactions.unregister(id);
+    for (const id of ids) MidiQOL.genericActions.unregister(id);
     MidiQOL.services.unregister("searchables", `${prefix}.traps`);
   };
 }
@@ -526,17 +526,17 @@ export function trapBandOptions(): { value: string, label: string }[] {
     ...TRAP_BANDS.map((start, i) => ({ value: String(start), label: label("bandLevels", { from: String(start), to: String(TRAP_BANDS[i + 1] ? TRAP_BANDS[i + 1] - 1 : 20) }) }))];
 }
 
-/** A holder's config parts (midi's Interactions section): its lock (data-midi-lock) and its trap (data-midi-trap), each
+/** A holder's config parts (midi's Generic actions section): its lock (data-midi-lock) and its trap (data-midi-trap), each
  * with its toggle; saved with the form */
 export function lockConfigParts(prefix: string, target: unknown): { lock: ConfigPart, trap: ConfigPart } | undefined {
   const def = lockables.get(prefix);
   if (!def) return undefined;
-  const { row: compactRow, number: numberInput, check: checkInput, status: statusLine } = MidiQOL.interactions.config;
+  const { row: compactRow, number: numberInput, check: checkInput, status: statusLine } = MidiQOL.genericActions.config;
   const data = lockData(def, target);
   const trap = data.trap ?? {};
   const name = (path: string) => path.startsWith("trap.") ? TRAP(path.slice(5)) : LOCK(path);
   const label = (key: string, values?: Record<string, string>) => say(lockKey(`Field.${key}`), values);
-  const holder = target as InteractionTarget;
+  const holder = target as GenericActionTarget;
   const set = (changes: Record<string, unknown>) => updateLockable(prefix, holder, Object.fromEntries(Object.entries(changes).map(([k, v]) => [name(k), v])));
 
   const lock = document.createElement("fieldset");
@@ -603,9 +603,9 @@ export function lockConfigParts(prefix: string, target: unknown): { lock: Config
 
 export const locksApi = {
   register: registerLockable,
-  clearTried: (prefix: string, target: InteractionTarget, actions?: readonly TriedAction[]) => updateLockable(prefix, target, clearTried(actions)),
+  clearTried: (prefix: string, target: GenericActionTarget, actions?: readonly TriedAction[]) => updateLockable(prefix, target, clearTried(actions)),
   data: (prefix: string, target: unknown) => { const def = lockables.get(prefix); return def ? lockData(def, target) : undefined; },
-  state: (prefix: string, target: InteractionTarget) => { const def = lockables.get(prefix); return def ? lockState(def, target) : undefined; },
+  state: (prefix: string, target: GenericActionTarget) => { const def = lockables.get(prefix); return def ? lockState(def, target) : undefined; },
   update: updateLockable,
   trigger: triggerTrap,
   configParts: lockConfigParts

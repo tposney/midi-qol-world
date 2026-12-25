@@ -1,5 +1,5 @@
-import type { InteractionTarget, SearchCandidate, SearchablesContributor } from "@midi-qol/types";
-import { interactionsOn, MODULE_ID } from "../constants.js";
+import type { GenericActionTarget, SearchCandidate, SearchablesContributor } from "@midi-qol/types";
+import { genericActionsOn, MODULE_ID } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { accessOf, partOf, partPath } from "./record.js";
 import { groundItem } from "../ground.js";
@@ -7,7 +7,7 @@ import { groundItem } from "../ground.js";
 /*
  * M9 stage 1 (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 3c): what midi's Search finds among
  * the world's things, and who may use them. The module contributes hidden placeables to midi's `searchables` service
- * (midi's Search rolls, holds each candidate to Search's reach and calls `found`), provides midi's `interactionAccess`
+ * (midi's Search rolls, holds each candidate to Search's reach and calls `found`), provides midi's `genericActionAccess`
  * service from the record's access part, and adds the Hidden and Access parts to a placeable's config.
  */
 
@@ -77,7 +77,7 @@ const hiddenPlaceables: SearchablesContributor = {
           id: doc.uuid,
           label: (doc instanceof TokenDocument && doc.name) || (item && shown(item).name) || game.i18n?.localize(doc instanceof WallDocument ? `${MODULE_ID}.Search.secretDoor` : `${MODULE_ID}.Search.something`) || "something",
           dc: flag.dc, skills: flag.skills?.length ? flag.skills : ["prc"],
-          target: doc as unknown as InteractionTarget, kind: MidiQOL.interactions.targetKind(searcher, doc as unknown as InteractionTarget),
+          target: doc as unknown as GenericActionTarget, kind: MidiQOL.genericActions.targetKind(searcher, doc as unknown as GenericActionTarget),
           found: async (finder: TokenDocument.Implementation, total: number) => {
             const changes = revealChanges(doc, finder.disposition);
             if (doc.isOwner) await (doc as unknown as { update(changes: object): Promise<unknown> }).update(changes);
@@ -94,13 +94,13 @@ const hiddenPlaceables: SearchablesContributor = {
 
 /** A placeable's find DC and skills (its Midi QOL settings' Hidden tab) */
 function searchPart(doc: Placeable) {
-  const { row: compactRow, number: numberInput, status: statusLine } = MidiQOL.interactions.config;
+  const { row: compactRow, number: numberInput, status: statusLine } = MidiQOL.genericActions.config;
   const flag = searchFlag(doc) ?? {};
   const fieldset = document.createElement("fieldset");
   fieldset.dataset.midiSearch = "true";
   const skills = foundry.applications.fields.createMultiSelectInput({ name: partPath("search", "skills"), value: flag.skills ?? [],
     // The skills the GM allows for searching (midi's setting), and any this one already names
-    options: [...new Set([...MidiQOL.interactions.searchSkills(), ...(flag.skills ?? [])])].map(skill => ({ value: skill, label: skillLabel(skill) })) });
+    options: [...new Set([...MidiQOL.genericActions.searchSkills(), ...(flag.skills ?? [])])].map(skill => ({ value: skill, label: skillLabel(skill) })) });
   fieldset.append(compactRow(say("Search.Field.dc"), numberInput(partPath("search", "dc"), flag.dc)),
     foundry.applications.fields.createFormGroup({ label: say("Search.Field.skills"), hint: say("Search.Field.skillsHint"), input: skills }));
   const found = flag.found ?? [];
@@ -112,7 +112,7 @@ const PLACEABLE_TYPES = ["Token", "Tile", "Wall", "Drawing", "Note", "AmbientLig
 
 /** Who may use it and from how far (the record's access part), beside Hidden */
 function accessPart(doc: Placeable) {
-  const { row: compactRow, number: numberInput, check: checkInput } = MidiQOL.interactions.config;
+  const { row: compactRow, number: numberInput, check: checkInput } = MidiQOL.genericActions.config;
   const access = accessOf(doc) ?? {};
   const fieldset = document.createElement("fieldset");
   fieldset.dataset.midiAccess = "true";
@@ -152,12 +152,12 @@ export function registerHidden() {
       if (typeof foundry.utils.getProperty(data, partPath("search", "dc")) === "number" && !foundry.utils.hasProperty(data, "hidden")) (doc as unknown as { updateSource(c: object): void }).updateSource({ hidden: true });
     }) as never);
   }
-  MidiQOL.services.register("interactionAccess", `${MODULE_ID}.record`, { access: (target: InteractionTarget) => accessOf(target) }, { label: "Midi QOL World: the object's access part" });
+  MidiQOL.services.register("genericActionAccess", `${MODULE_ID}.record`, { access: (target: GenericActionTarget) => accessOf(target) }, { label: "Midi QOL World: the object's access part" });
   MidiQOL.services.register("searchables", `${MODULE_ID}.hiddenPlaceables`, hiddenPlaceables, { label: "Midi QOL World: hidden placeables with a find DC" });
   registerGMHandler("revealSearchFind", gmRevealSearchFind);
   // Hidden (any placeable) and Access (not a creature's token: midi never asks for a creature's) in its Midi QOL settings
-  const { registerPart, parts: ORDER } = MidiQOL.interactions.config;
-  const placeable = (doc: unknown): doc is Placeable => !!game.user?.isGM && interactionsOn() && doc instanceof foundry.abstract.Document
+  const { registerPart, parts: ORDER } = MidiQOL.genericActions.config;
+  const placeable = (doc: unknown): doc is Placeable => !!game.user?.isGM && genericActionsOn() && doc instanceof foundry.abstract.Document
     && (doc as { parent?: unknown }).parent instanceof Scene && PLACEABLE_TYPES.includes((doc as { documentName: string }).documentName);
   registerPart(`${MODULE_ID}.search`, { order: ORDER.search, applies: placeable, build: doc => searchPart(doc as Placeable) });
   registerPart(`${MODULE_ID}.access`, { order: ORDER.access, applies: doc => placeable(doc) && !(doc instanceof TokenDocument), build: doc => accessPart(doc as Placeable) });

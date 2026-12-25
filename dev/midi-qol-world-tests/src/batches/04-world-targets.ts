@@ -3,7 +3,7 @@
  *
  * One world target per user (a door, tile or region), on the user's flag so every client sees it: set, toggled and
  * cleared; it releases the token targets unless asked not to; the placeable at a point (a hovered door, the top tile, a
- * region); its reticle drawn; the turn model's interactions follow it; deleting it clears it.
+ * region); its reticle drawn; the turn model's generic actions follow it; deleting it clears it.
  */
 import { api, testMessage, actor1Name, target2Name, getToken, createOrdered, waitFor, withSetting } from '../helpers.js';
 
@@ -93,7 +93,7 @@ export function registerWorldTargetTests(quench: any) {
           assert.equal(world().at(at), door, "a hovered door first");
         });
 
-        it("4.3 its reticle is drawn; the turn model offers the world target's interactions, then the token target's again", async function (this: any) {
+        it("4.3 its reticle is drawn; the turn model offers the world target's generic actions, then the token target's again", async function (this: any) {
           await testMessage("4.3", "reticle and turn model");
           this.timeout(20000);
           const door = await doorBeside();
@@ -101,11 +101,11 @@ export function registerWorldTargetTests(quench: any) {
           assert.equal(world().draw(), 1, "one reticle");
           assert.ok((canvas as any).interface.children.find((c: any) => c.name === "midiWorldTargets")?.children.length, "on the interface");
           let model: any;
-          assert.ok(await waitFor(async () => { model = await MQ().turnModel.get(me); return model?.interactions.targetUuid === door.uuid; }, 4000), "the model's target is the door");
-          assert.include(model.interactions.target.map((o: any) => o.id), "midi-qol-world.door.open");
+          assert.ok(await waitFor(async () => { model = await MQ().turnModel.get(me); return model?.genericActions.targetUuid === door.uuid; }, 4000), "the model's target is the door");
+          assert.include(model.genericActions.target.map((o: any) => o.id), "midi-qol-world.door.open");
           await world().clear();
           (canvas!.tokens as any).setTargets([getToken(target2Name)!.id], { mode: "replace" });
-          assert.ok(await waitFor(async () => { model = await MQ().turnModel.get(me); return model?.interactions.targetUuid === getToken(target2Name)!.document.uuid; }, 4000), "back to the token target");
+          assert.ok(await waitFor(async () => { model = await MQ().turnModel.get(me); return model?.genericActions.targetUuid === getToken(target2Name)!.document.uuid; }, 4000), "back to the token target");
         });
 
         it("4.4 deleting the target clears it", async function (this: any) {
@@ -118,7 +118,7 @@ export function registerWorldTargetTests(quench: any) {
           assert.isUndefined(world().get());
         });
 
-        it("4.5 the interactions list (a right click on a door) has Target: it makes the door the world target; listed again, Stop targeting clears it", async function (this: any) {
+        it("4.5 the generic actions list (a right click on a door) has Target: it makes the door the world target; listed again, Stop targeting clears it", async function (this: any) {
           await testMessage("4.5", "Target entry");
           this.timeout(20000);
           cleanup.push(await withSetting("doors", true));
@@ -131,7 +131,7 @@ export function registerWorldTargetTests(quench: any) {
           const listed = api().use(door, { ask: true });
           assert.ok(await waitFor(() => !!button("midi-qol-world.target"), 4000), "the list, with Target");
           assert.include(button("midi-qol-world.target")!.textContent, "Target");
-          assert.ok(button("midi-qol-world.door.open"), "with the door's own interactions");
+          assert.ok(button("midi-qol-world.door.open"), "with the door's own generic actions");
           button("midi-qol-world.target")!.click();
           assert.isTrue((await listed)?.done);
           assert.ok(await waitFor(() => world().get() === door, 3000), "the door is the world target");

@@ -1,27 +1,27 @@
 import { MODULE_ID, t } from "./constants.js";
 
 /*
- * Interaction reach, from the module's own settings: the range and sight rows of this module's interactions (Loot, Pick
- * up, the lock actions...). They are midi's rows (its Interactions tab shows them with every other interaction's): this
- * window reads and sets them through MidiQOL.interactions.reach, so there is one rule wherever it is set.
+ * Generic action reach, from the module's own settings: the range and sight rows of this module's generic actions (Loot, Pick
+ * up, the lock actions...). They are midi's rows (its Generic Actions tab shows them with every other generic action's): this
+ * window reads and sets them through MidiQOL.genericActions.reach, so there is one rule wherever it is set.
  */
 
-type Row = ReturnType<typeof MidiQOL.interactions.reach.rows>[number];
+type Row = ReturnType<typeof MidiQOL.genericActions.reach.rows>[number];
 type Rule = Row["rule"];
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = foundry.utils.escapeHTML;
-const midiText = (key: string) => game.i18n.localize(`midi-qol.Interactions.ReachRows.${key}`);
+const midiText = (key: string) => game.i18n.localize(`midi-qol.GenericActions.ReachRows.${key}`);
 
-/** This module's rows of midi's table: one for each of its interactions that acts on a target, one for each group of lock actions */
-export const reachRows = (): Row[] => MidiQOL.interactions.reach.rows().filter(row => row.id.startsWith(`${MODULE_ID}.`));
+/** This module's rows of midi's table: one for each of its generic actions that acts on a target, one for each group of lock actions */
+export const reachRows = (): Row[] => MidiQOL.genericActions.reach.rows().filter(row => row.id.startsWith(`${MODULE_ID}.`));
 
 /** Sets the rows that changed; one put back to its default is no longer stored */
 export async function saveReachRows(rules: Record<string, Rule>) {
   const same = (a: Rule, b: Rule) => a.range === b.range && a.sight === b.sight;
   for (const { id, rule, fallback } of reachRows()) {
     const next = rules[id];
-    if (next && !same(next, rule)) await MidiQOL.interactions.reach.set(id, same(next, fallback) ? null : next);
+    if (next && !same(next, rule)) await MidiQOL.genericActions.reach.set(id, same(next, fallback) ? null : next);
   }
 }
 
@@ -47,7 +47,7 @@ class ReachSettings extends ApplicationV2 {
     }).join("");
     return `<p class="hint">${esc(t("Settings.reach.hint"))}</p>
       <table>
-        <thead><tr><th>${esc(midiText("interaction"))}</th><th>${esc(midiText("range"))}</th><th>${esc(midiText("sight"))}</th></tr></thead>
+        <thead><tr><th>${esc(midiText("genericAction"))}</th><th>${esc(midiText("range"))}</th><th>${esc(midiText("sight"))}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       <footer class="form-footer"><button type="submit"><i class="fa-solid fa-floppy-disk" inert></i> ${esc(game.i18n.localize("SETTINGS.Save"))}</button></footer>`;

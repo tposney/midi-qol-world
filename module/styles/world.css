@@ -8,7 +8,7 @@
 .midi-qol-world-coin { display: flex; align-items: center; gap: 0.25rem; }
 .midi-qol-world-coin input { width: 4rem; }
 
-/* Interaction reach (the module's settings menu) */
+/* Generic action reach (the module's settings menu) */
 .midi-qol-world-reach table { margin: 0; }
 .midi-qol-world-reach td, .midi-qol-world-reach th { padding: 0.15rem 0.5rem; text-align: left; }
 .midi-qol-world-reach td:last-child, .midi-qol-world-reach th:last-child { text-align: center; }

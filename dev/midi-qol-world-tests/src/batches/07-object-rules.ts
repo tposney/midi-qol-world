@@ -55,15 +55,15 @@ export function registerObjectRuleTests(quench: any) {
           await testMessage("7.1", "lever");
           this.timeout(30000);
           const { door, light, tile } = await leverRoom(LEVER);
-          const offer = MQ().interactions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#lever`);
+          const offer = MQ().genericActions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#lever`);
           assert.ok(offer, "offered");
           assert.equal(offer.label, "Pull the lever");
           assert.notOk(offer.reason, offer.reason);
-          const first = await MQ().interactions.run(offer.id, me, tile);
+          const first = await MQ().genericActions.run(offer.id, me, tile);
           assert.isTrue(first.done, first.reason);
           assert.ok(await waitFor(() => state(tile) === "on" && door.ds === CONST.WALL_DOOR_STATES.OPEN && light.hidden === false, 6000),
             `on, open, lit (state ${state(tile)}, door ${door.ds}, light hidden ${light.hidden})`);
-          await MQ().interactions.run(offer.id, me, tile);
+          await MQ().genericActions.run(offer.id, me, tile);
           assert.ok(await waitFor(() => state(tile) === "off" && door.ds === CONST.WALL_DOOR_STATES.CLOSED && light.hidden === true, 6000), "off, closed, dark");
         });
 
@@ -71,7 +71,7 @@ export function registerObjectRuleTests(quench: any) {
           await testMessage("7.14", "object limits");
           this.timeout(30000);
           const { tile } = await leverRoom([{ id: "lever", on: "object.used", label: "Pull the lever", takes: "none", limit: { per: "total", max: 2 }, do: [{ type: "objectState", step: "next" }] }]);
-          const pull = () => MQ().interactions.run(`${MOD}.object.use#lever`, me, tile);
+          const pull = () => MQ().genericActions.run(`${MOD}.object.use#lever`, me, tile);
           await pull();
           assert.ok(await waitFor(() => state(tile) === "on", 5000), "first pull: on");
           await pull();
@@ -98,7 +98,7 @@ export function registerObjectRuleTests(quench: any) {
           await testMessage("7.2", "condition");
           this.timeout(20000);
           const { tile } = await leverRoom([{ ...LEVER[0], if: "false" }]);
-          const result = await MQ().interactions.run(`${MOD}.object.use#lever`, me, tile);
+          const result = await MQ().genericActions.run(`${MOD}.object.use#lever`, me, tile);
           assert.isFalse(result.done);
           assert.equal(state(tile), "off");
         });
@@ -129,7 +129,7 @@ export function registerObjectRuleTests(quench: any) {
           CONFIG.Dice.randomUniform = () => 0.001;
           cleanup.push(() => { CONFIG.Dice.randomUniform = random; });
           const before = new Set(game.messages!.map((m: any) => m.id));
-          const result = await MQ().interactions.run(`${MOD}.object.use#look`, me, tile);
+          const result = await MQ().genericActions.run(`${MOD}.object.use#look`, me, tile);
           assert.isTrue(result.done, result.reason);
           const shown = () => game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string);
           assert.ok(await waitFor(() => shown().some(c => c.includes("a loose stone")), 6000), "the DC 15 result");
@@ -147,11 +147,11 @@ export function registerObjectRuleTests(quench: any) {
           const easy = await leverRoom(rule(5));
           await easy.tile.update({ [`flags.${MOD}.interactable.state.states`]: ["off", "on", "stuck"] });
           CONFIG.Dice.randomUniform = () => 0.001;
-          await MQ().interactions.run(`${MOD}.object.use#push`, me, easy.tile);
+          await MQ().genericActions.run(`${MOD}.object.use#push`, me, easy.tile);
           assert.ok(await waitFor(() => state(easy.tile) === "on", 6000), `a 20 against DC 5: ifPassed (${state(easy.tile)})`);
           await easy.tile.update({ [`flags.${MOD}.interactable.entries`]: rule(40) });
           CONFIG.Dice.randomUniform = () => 0.999;
-          await MQ().interactions.run(`${MOD}.object.use#push`, me, easy.tile);
+          await MQ().genericActions.run(`${MOD}.object.use#push`, me, easy.tile);
           assert.ok(await waitFor(() => state(easy.tile) === "stuck", 6000), `a 1 against DC 40: ifFailed (${state(easy.tile)})`);
         });
 
@@ -192,7 +192,7 @@ export function registerObjectRuleTests(quench: any) {
           await app.render();
           app.element.querySelector("[data-action='save']")?.click();
           assert.ok(await waitFor(() => tile.flags[MOD].interactable.entries.find((e: any) => e.id === "lever")?.label === "Yank the lever", 5000), "saved to the record");
-          assert.ok(MQ().interactions.available(me, tile).some((o: any) => o.label === "Yank the lever"), "offered under the new label");
+          assert.ok(MQ().genericActions.available(me, tile).some((o: any) => o.label === "Yank the lever"), "offered under the new label");
         });
 
         it("7.8 behaviours combined on a tile: Toggle + a door follows its state + shown with its state; whatever changes the state, the door and light follow; the use named from the object (a tile's name, a note's text)", async function (this: any) {
@@ -209,11 +209,11 @@ export function registerObjectRuleTests(quench: any) {
           entries.find((e: any) => e.id === "door").do[0].door = door.uuid;
           entries.find((e: any) => e.id === "show").do[0].documents = [light.uuid];
           await tile.update({ [`flags.${MOD}.interactable.entries`]: entries });
-          const offer = MQ().interactions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#toggle`);
+          const offer = MQ().genericActions.available(me, tile).find((o: any) => o.id === `${MOD}.object.use#toggle`);
           // A tile is named after its image ("Lever"); without a name, the plain verb
           const expected = tile.name ? game.i18n!.format(`${MOD}.Behaviour.verb.useNamed`, { name: tile.name }) : game.i18n!.localize(`${MOD}.Behaviour.verb.use`);
           assert.equal(offer?.label, expected, "named from the tile");
-          await MQ().interactions.run(offer.id, me, tile);
+          await MQ().genericActions.run(offer.id, me, tile);
           assert.ok(await waitFor(() => state(tile) === "on" && door.ds === CONST.WALL_DOOR_STATES.OPEN && light.hidden === false, 6000), "used: on, open, lit");
           // The state changed another way (here by hand, then its state event): the same effects
           await tile.update({ [`flags.${MOD}.interactable.state.value`]: "off" });
@@ -375,7 +375,7 @@ export function registerObjectRuleTests(quench: any) {
           cleanup.push(() => me.actor.update({ "system.attributes.hp.value": hp }));
           const before = new Set(game.messages!.map((m: any) => m.id));
           const said = () => game.messages!.filter((m: any) => !before.has(m.id)).map((m: any) => m.content as string).join(" ");
-          const run = (id: string) => MQ().interactions.run(`midi-qol-world.door.${id}`, me, door);
+          const run = (id: string) => MQ().genericActions.run(`midi-qol-world.door.${id}`, me, door);
           assert.isTrue((await run("unlock")).done, "unlocked");
           assert.ok(await waitFor(() => said().includes("W7 unlocked"), 5000), "the unlocked rule");
           await run("open");
@@ -402,7 +402,7 @@ export function registerObjectRuleTests(quench: any) {
         }
         const settle = () => new Promise(r => setTimeout(r, 600));
 
-        it("7.12 a door's events from changes midi didn't make (core's control, a macro, an object's rule), once each, for the creature nearest; midi's own interactions raise theirs once", async function (this: any) {
+        it("7.12 a door's events from changes midi didn't make (core's control, a macro, an object's rule), once each, for the creature nearest; midi's own generic actions raise theirs once", async function (this: any) {
           await testMessage("7.12", "door events from any change");
           this.timeout(40000);
           cleanup.push(await withSetting("doors", true));
@@ -418,18 +418,18 @@ export function registerObjectRuleTests(quench: any) {
           // Core's own click (the GM's: Foundry's handling) is a change midi didn't make
           (door.object as any).doorControl._onMouseDown({ button: 0, stopPropagation() {} });
           assert.ok(await waitFor(() => door.ds === states.OPEN && said().length === 5, 5000), "core's click: opened");
-          // midi's interaction: its events once, not again from its update
-          await MQ().interactions.run("midi-qol-world.door.close", me, door);
+          // midi's generic action: its events once, not again from its update
+          await MQ().genericActions.run("midi-qol-world.door.close", me, door);
           await settle();
           assert.deepEqual(said().slice(5), ["closed"], "midi's Close: one closed event");
           // An object's rule opening the door: the door's own rule hears it
           const { tile } = await leverRoom([{ id: "pull", on: "object.used", do: [{ type: "door", door: door.uuid, state: "open" }] }]);
-          assert.isTrue((await MQ().interactions.run(`${MOD}.object.use#pull`, me, tile)).done, "the lever used");
+          assert.isTrue((await MQ().genericActions.run(`${MOD}.object.use#pull`, me, tile)).done, "the lever used");
           assert.ok(await waitFor(() => door.ds === states.OPEN && said().length === 7, 5000), `the lever opened it: ${said().join(", ")}`);
           assert.equal(said()[6], "opened");
         });
 
-        it("7.13 Door controls use the door interactions (Player2's client): a player's click is the creature's Open or Close, by the player (refused out of reach, core's change not made); no creature, or the setting off, core's click", async function (this: any) {
+        it("7.13 Door controls use the door generic actions (Player2's client): a player's click is the creature's Open or Close, by the player (refused out of reach, core's change not made); no creature, or the setting off, core's click", async function (this: any) {
           await testMessage("7.13", "door controls");
           if (!player2()?.active) this.skip();
           this.timeout(60000);

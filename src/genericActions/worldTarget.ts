@@ -1,12 +1,12 @@
-import type { InteractionTarget, InteractionTargetProvider } from "@midi-qol/types";
-import { interactionsOn, MODULE_ID } from "../constants.js";
+import type { GenericActionTarget, GenericActionTargetProvider } from "@midi-qol/types";
+import { genericActionsOn, MODULE_ID } from "../constants.js";
 
 /*
  * M9 stage 1b (plan ~/Documents/midi-next-M9-world-interactions-plan-2026-11-29.md, 3e): one world target per user
  * beside core's token targets: a door or wall, a tile, a region. Kept on the user (flags.midi-qol-world.worldTarget, a uuid),
  * so every client sees it (a reticle in the user's colour) and it survives a reload. T over a door control, a tile or a
  * region targets it as T targets a hovered token; targeting a token (T, the target tool) clears it and the other way
- * round, unless Shift is held. The turn model and the hub offer the world target's interactions when there is one.
+ * round, unless Shift is held. The turn model and the hub offer the world target's generic actions when there is one.
  *   const { world } = game.modules.get("midi-qol-world").api.targets; world.set(wall); world.get(); world.clear();
  */
 
@@ -14,7 +14,7 @@ const FLAG = "worldTarget";
 export type WorldTarget = WallDocument.Implementation | TileDocument.Implementation | RegionDocument.Implementation;
 type Ref = WorldTarget | foundry.canvas.placeables.PlaceableObject.Any | string | null | undefined;
 
-const enabled = () => interactionsOn();
+const enabled = () => genericActionsOn();
 const documentOf = (ref: Ref): unknown => {
   if (typeof ref === "string") return fromUuidSync(ref);
   return ref instanceof foundry.canvas.placeables.PlaceableObject ? ref.document : ref;
@@ -50,9 +50,9 @@ export async function toggleWorldTarget(ref: Ref, options: { releaseOthers?: boo
   return setWorldTarget(ref, options);
 }
 
-/** midi's interactionTarget service: this user's world target, on the subject's scene */
-const targetProvider: InteractionTargetProvider = {
-  target(subject?: TokenDocument.Implementation): InteractionTarget | undefined {
+/** midi's genericActionTarget service: this user's world target, on the subject's scene */
+const targetProvider: GenericActionTargetProvider = {
+  target(subject?: TokenDocument.Implementation): GenericActionTarget | undefined {
     const world = worldTarget();
     return world && (!subject || world.parent === subject.parent) ? world : undefined;
   }
@@ -192,13 +192,13 @@ export function registerWorldTargetKeybinding() {
 }
 
 export function setupWorldTargets() {
-  MidiQOL.services.register("interactionTarget", `${MODULE_ID}.worldTarget`, targetProvider, { label: "Midi QOL World: world targets" });
+  MidiQOL.services.register("genericActionTarget", `${MODULE_ID}.worldTarget`, targetProvider, { label: "Midi QOL World: world targets" });
   Hooks.on("updateUser", (user: User.Implementation, changes: object) => {
     if ("active" in changes) drawWorldTargets();
     if (!flagChanged(changes)) return;
     drawWorldTargets();
     Hooks.callAll("midi-qol-world.worldTargetChanged", user, worldTarget(user));
-    Hooks.callAll("midi-qol.interactionTargetChanged", user);
+    Hooks.callAll("midi-qol.genericActionTargetChanged", user);
   });
   Hooks.on("userConnected", () => { drawWorldTargets(); });
   Hooks.on("canvasReady", () => { drawWorldTargets(); });

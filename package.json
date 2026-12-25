@@ -1,7 +1,7 @@
 {
   "name": "midi-qol-world",
   "version": "14.20.0",
-  "description": "World interactions for Midi QOL",
+  "description": "World generic actions for Midi QOL",
   "type": "module",
   "private": true,
   "scripts": {

@@ -8,8 +8,8 @@ import { objectEntries, runObjectEvent } from "./behaviour.js";
  * M8d (4): doors, locks and traps (user, 2026-11-23), with the Doors, locks and traps setting. Doors are the first
  * holder of the shared lock and trap model (locks.ts): the data is the wall's record (record.ts: its lock and trap parts),
  * edited in the wall's config; the state is the door's own (ds). Opening the door, however it is opened (an
- * interaction, the door control), sets off an armed trap on the creature that opened it, on the active GM.
- * A door's rules hear its lock events however its state changes: midi's interactions raise them (marked midiEvents),
+ * generic action, the door control), sets off an armed trap on the creature that opened it, on the active GM.
+ * A door's rules hear its lock events however its state changes: midi's generic actions raise them (marked midiEvents),
  * any other change (core's control, a macro, another module) raises them on the client of the user who made it.
  */
 
@@ -29,7 +29,7 @@ export function doorData(wall: WallDocument.Implementation): LockData {
 const DS_STATE = (ds: number | null | undefined): LockState => ds === STATES().OPEN ? "open" : ds === STATES().LOCKED ? "locked" : "closed";
 const STATE_DS = (state: LockState) => state === "open" ? STATES().OPEN : state === "locked" ? STATES().LOCKED : STATES().CLOSED;
 
-/** Who opened the door: the token the interaction named, else that user's token nearest the door within 10 ft */
+/** Who opened the door: the token the generic action named, else that user's token nearest the door within 10 ft */
 function openerOf(wall: WallDocument.Implementation, userId: string, options: DoorOptions): TokenDocument.Implementation | undefined {
   if (options.midiOpener) return MidiQOL.tokenFor(options.midiOpener);
   const user = game.users?.get(userId);
@@ -44,7 +44,7 @@ function openerOf(wall: WallDocument.Implementation, userId: string, options: Do
   return near[0]?.t as TokenDocument.Implementation | undefined;
 }
 
-/** A door's state changed by something other than midi's interactions: its lock events, for who did it (none found, none raised) */
+/** A door's state changed by something other than midi's generic actions: its lock events, for who did it (none found, none raised) */
 async function raiseDoorEvents(wall: WallDocument.Implementation, changes: { ds?: number }, options: DoorOptions, userId: string) {
   if (options.midiEvents || userId !== game.user?.id || changes.ds === undefined || options.midiPriorDs === undefined || !objectEntries(wall).length) return;
   const opener = openerOf(wall, userId, options);
@@ -85,7 +85,7 @@ function doorSides(wall: WallDocument.Implementation): { value: Side, label: str
 const SPIKED = partPath("lock", "spiked");
 const SPIKED_FROM = partPath("lock", "spikedFrom");
 
-/** A spiked door doesn't open from its control, the GM's click too; the GM's Alt-click opens it, the spikes left in. Forcing it (the interaction) pulls them */
+/** A spiked door doesn't open from its control, the GM's click too; the GM's Alt-click opens it, the spikes left in. Forcing it (the generic action) pulls them */
 function onPreUpdateWall(wall: WallDocument.Implementation, changes: { ds?: number }, options: DoorOptions): boolean | void {
   // The state it changes from, for its events (this client's update only)
   if (changes.ds !== undefined && isDoor(wall)) options.midiPriorDs = wall.ds ?? STATES().CLOSED;
@@ -110,7 +110,7 @@ function registerDoorDefaults() {
   });
 }
 
-export function registerDoorInteractions() {
+export function registerDoorGenericActions() {
   registerDoorDefaults();
   const door = (key: string) => `${MODULE_ID}.Door.${key}`;
   registerLockable(DOOR_LOCK, {
@@ -127,7 +127,7 @@ export function registerDoorInteractions() {
   Hooks.on("updateWall", (wall, changes, options, userId) => onUpdateWall(wall, changes as never, options as never, userId));
   Hooks.on("preUpdateWall", (wall, changes, options) => onPreUpdateWall(wall, changes as never, options as never));
   // The door's lock and trap: tabs in its Midi QOL settings
-  const { registerPart, parts: ORDER } = MidiQOL.interactions.config;
+  const { registerPart, parts: ORDER } = MidiQOL.genericActions.config;
   const applies = (doc: unknown) => !!game.user?.isGM && enabled() && doc instanceof WallDocument && isDoor(doc);
   registerPart(`${DOOR_LOCK}.lock`, { order: ORDER.lock, applies, build: doc => lockConfigParts(DOOR_LOCK, doc)?.lock });
   registerPart(`${DOOR_LOCK}.trap`, { order: ORDER.trap, applies, build: doc => lockConfigParts(DOOR_LOCK, doc)?.trap });

@@ -1,5 +1,5 @@
 import type { ObjectTargetsProvider } from "@midi-qol/types";
-import { interactionsOn, MODULE_ID, setting } from "../constants.js";
+import { genericActionsOn, MODULE_ID, setting } from "../constants.js";
 import { asGM, registerGMHandler } from "../socket.js";
 import { lockableFor, lockableOf, lockState, updateLockable } from "./locks.js";
 import { isWorldTargetable, tileBox, worldTarget, type WorldTarget } from "./worldTarget.js";
@@ -246,7 +246,7 @@ export async function gmObjectStandIn(uuid: string, from?: { x: number, y: numbe
 
 /** The stand-in a use by this user adds to its targets: its world target's, when the use may target objects */
 export async function useStandIn(activity: { type?: string, target?: { affects?: { type?: string } } } | undefined, subject?: TokenDocument.Implementation): Promise<TokenDocument.Implementation | undefined> {
-  if (!interactionsOn()) return undefined;
+  if (!genericActionsOn()) return undefined;
   const target = worldTarget();
   if (!target || !objectProfile(target) || (subject && target.parent !== subject.parent)) return undefined;
   const targetUuid = target.uuid ?? "";
@@ -319,7 +319,7 @@ export function sweepStandIns(delay = 500) {
 
 /** The object profile's fields in a wall's or tile's config (GM): empty AC or HP, impervious */
 function objectPart(doc: WorldTarget) {
-  const { row: compactRow, number: numberInput, status: statusLine } = MidiQOL.interactions.config;
+  const { row: compactRow, number: numberInput, status: statusLine } = MidiQOL.genericActions.config;
   const own = storedProfile(doc) ?? {};
   const fields = foundry.applications.fields;
   const say = (key: string, data?: Record<string, string>) => (data ? game.i18n?.format(`${MODULE_ID}.Objects.Field.${key}`, data) : game.i18n?.localize(`${MODULE_ID}.Objects.Field.${key}`)) ?? key;
@@ -390,8 +390,8 @@ export function setupObjects() {
   MidiQOL.services.register("objectTargets", `${MODULE_ID}.objects`, provider, { label: "Midi QOL World: attackable objects" });
   registerGMHandler("objectStandIn", (data: { uuid: string, from?: { x: number, y: number } }) => gmObjectStandIn(data.uuid, data.from));
   // Breakable: a tab in a wall's or tile's Midi QOL settings
-  MidiQOL.interactions.config.registerPart(`${MODULE_ID}.object`, { order: MidiQOL.interactions.config.parts.object,
-    applies: doc => !!game.user?.isGM && interactionsOn() && (doc instanceof WallDocument || doc instanceof TileDocument
+  MidiQOL.genericActions.config.registerPart(`${MODULE_ID}.object`, { order: MidiQOL.genericActions.config.parts.object,
+    applies: doc => !!game.user?.isGM && genericActionsOn() && (doc instanceof WallDocument || doc instanceof TileDocument
       || (doc instanceof Item && (doc.type as string) === "container")), build: doc => objectPart(doc as WorldTarget) });
   const onActor = (actor: Actor.Implementation, changes: object) => {
     if (!game.user?.isActiveGM || !actor.isToken || !foundry.utils.hasProperty(changes, "system.attributes.hp")) return;

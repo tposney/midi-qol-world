@@ -116,8 +116,8 @@ export function registerKeySettings() {
 
 /** The scene's Master keys tab, after midi's own parts */
 export function registerMasterKeys() {
-  MidiQOL.interactions.config.registerPart(`${MODULE_ID}.masterKeys`, {
-    order: MidiQOL.interactions.config.parts.rules + 5,
+  MidiQOL.genericActions.config.registerPart(`${MODULE_ID}.masterKeys`, {
+    order: MidiQOL.genericActions.config.parts.rules + 5,
     applies: doc => !!game.user?.isGM && doc instanceof Scene,
     build: doc => scenePart(doc as Scene.Implementation)
   });
