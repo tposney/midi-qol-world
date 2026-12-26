@@ -22,8 +22,8 @@ always applied. Proposed checks on the GM's side (about 40 lines in `locks.ts`; 
 
 - [ ] With midi's Drag and Drop Targeting on, `onDropCanvasData` leaves every map drop to midi, so no item can be
   dropped on the ground, even off any token.
-- [ ] The setup error says "needs midi-qol 15"; `module.json` requires 14.20.0.
-- [ ] `module.json`'s description and `CHANGELOG.md` mention only looting.
+- [x] The setup error says "needs midi-qol 15"; `module.json` requires 14.20.0.
+- [x] `module.json`'s description and `CHANGELOG.md` mention only looting (description rewritten 2026-12-26; the changelog is one first-release entry, entries start after the release).
 - [ ] The disarm DC defaults to a fixed 15; pick and force defaults are settings.
 - [ ] Rule action and field labels in `behaviour.ts` `actionModels()` are English, not in the lang file.
 - [ ] Duplicate test numbers: batch 3 has 3.10 and 3.11 twice; batch 7 has 7.14 twice and no 7.7 or 7.15.

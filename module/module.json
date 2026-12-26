@@ -1,7 +1,7 @@
 {
   "id": "midi-qol-world",
   "title": "Midi QOL World",
-  "description": "World generic actions for Midi QOL: looting the fallen, items on the ground, containers with locks and traps, spiked and attackable doors, and objects with rules of their own. Each generic action is held to midi's reach and sight rules and costs its action in combat.",
+  "description": "World generic actions for Midi QOL: looting, items on the ground, containers, doors, locks, traps, attackable objects, objects with rules of their own (levers, notes, floor traps), hidden things to search for, pickpocketing and sending items to other characters. It also gives ammunition back after a fight. Midi decides where each generic action is offered, how far it reaches, whether the creature must see its target, and what it costs in combat.",
   "version": "14.20.0",
   "compatibility": {
     "minimum": "14",

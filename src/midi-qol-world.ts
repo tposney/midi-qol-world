@@ -56,7 +56,7 @@ Hooks.once("midi-qol.registerServices", define);
 
 Hooks.once("setup", () => {
   if (!globalThis.MidiQOL?.genericActions || !MidiQOL.services?.define) {
-    console.error(`${MODULE_ID} | needs midi-qol 15 (MidiQOL.genericActions and MidiQOL.services.define): not active`);
+    console.error(`${MODULE_ID} | needs midi-qol 14.20.0 or later (MidiQOL.genericActions and MidiQOL.services.define): not active`);
     return;
   }
   define(MidiQOL.services);
